@@ -275,7 +275,7 @@ pub fn propose(hw: &Hardware, heap: Option<Option<u32>>) -> Proposal {
             _ => {}
         }
         // Frame generation, the built-in one, where the base rate carries it.
-        if tier >= Tier::Gb12 && matches!(family, Family::Rtx40 | Family::Rtx50 | Family::Rdna2 | Family::Rdna3 | Family::Rdna4) {
+        if tier >= Tier::Gb12 && matches!(family, Family::Rtx40 | Family::Rtx50 | Family::Rdna2 | Family::Rdna3 | Family::Rdna4 | Family::ArcB) {
             lines.push(line(Settings, "frame_generation", "2x", Is("default"), "recommend.why.fg_2x", "settings-by-spec: 6 reports (RTX 4070, 4070 Super, 4070 Ti Super, 4090, RX 6700, RX 9070 XT); on 8 GB cards 2 reports of a lower base rate, so not there"));
         }
         // The budgets: never above what the card has.

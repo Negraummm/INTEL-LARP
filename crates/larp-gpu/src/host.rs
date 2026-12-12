@@ -3487,6 +3487,12 @@ fn create() -> windows::core::Result<Host> {
                  default, no-op blend on targets with write mask 0, the translator's Intel forms; NVIDIA and \
                  AMD unaffected)"
             );
+        } else if is_intel_vendor() {
+            tracing::info!(
+                intel_forms = larp_shader::emit::intel_forms(),
+                "host device: Intel GPU under Wine/Proton detected (Mesa ANV / vkd3d-proton; sparse resources enabled, \
+                 Intel shader/runtime overrides available via LARP_COMMITTED_GUARD, LARP_LDS_WAVE_FENCE, LARP_EXPOSURE_WAIT)"
+            );
         }
         let is_amd = adapter
             .as_ref()
@@ -17929,6 +17935,7 @@ impl Host {
             settle_now(WHY_SYNC);
             crate::dlssfg::before_resize();
             crate::slfg::resizing();
+            crate::xefg::resizing();
             // Not the window shown in any more: until a swap chain is made
             // for another, the helpers that read it find none.
             SHOWN_IN.store(0, Ordering::Release);
@@ -17949,6 +17956,7 @@ impl Host {
             settle_now(WHY_SYNC);
             crate::dlssfg::before_resize();
             crate::slfg::resizing();
+            crate::xefg::resizing();
             // SAFETY: no back buffer is held; every submission was waited for.
             let resized = unsafe {
                 p.swap_chain
@@ -17984,7 +17992,9 @@ impl Host {
         // Streamline's frame generation (`crate::slfg`): the swap chain is
         // its own and generates at our present; larp's own stays out.
         let streamline = crate::slfg::live();
+        let xefg = crate::xefg::active_for_present();
         if !streamline
+            && !xefg
             && crate::dlssfg::present(self, &p.swap_chain, shown, &laid, [own.0, own.1], [width, height], format, read_now)
         {
             p.meter.frame(p.hwnd);
@@ -18107,10 +18117,14 @@ impl Host {
                 let called = std::time::Instant::now();
                 if streamline {
                     crate::slfg::before_present(crate::reflex::presenting(), [width, height]);
+                } else if crate::xefg::live() {
+                    crate::xefg::before_present([width, height]);
                 }
                 presented(p.swap_chain.Present(0, present_flags()));
                 if streamline {
                     crate::slfg::after_present();
+                } else if crate::xefg::live() {
+                    crate::xefg::after_present();
                 }
                 if flown != 0 {
                     present_ahead(flown, air, called.elapsed());
@@ -18226,9 +18240,21 @@ impl Host {
                         .CreateSwapChainForHwnd(&self.queues[crate::queues::GRAPHICS], hwnd, &desc, None, None)?
                         .cast::<IDXGISwapChain3>()?
                 }
-                None => factory
-                    .CreateSwapChainForHwnd(&self.queues[crate::queues::GRAPHICS], hwnd, &desc, None, None)?
-                    .cast::<IDXGISwapChain3>()?,
+                None => {
+                    if let Some(sc) = crate::xefg::create_swap_chain(
+                        &self.device,
+                        &self.queues[crate::queues::GRAPHICS],
+                        &factory,
+                        hwnd,
+                        &desc,
+                    ) {
+                        sc
+                    } else {
+                        factory
+                            .CreateSwapChainForHwnd(&self.queues[crate::queues::GRAPHICS], hwnd, &desc, None, None)?
+                            .cast::<IDXGISwapChain3>()?
+                    }
+                }
             };
             crate::hdr::apply_swap_chain(&swap_chain, format);
             // DXGI's own Alt+Enter puts the swap chain into its full-screen

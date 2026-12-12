@@ -559,7 +559,7 @@ static POS: [AtomicU64; 10] = [const { AtomicU64::new(0) }; 10];
 /// (`1474ba18`), one of the changes a B580 no longer hung with (#2246). Every other host
 /// makes and builds it as before.
 fn make_empty(host: &'static crate::host::Host, device: &ID3D12Device5) -> Option<ID3D12Resource> {
-    let intel = crate::host::is_intel();
+    let intel = crate::host::is_intel_vendor();
     let inputs = D3D12_BUILD_RAYTRACING_ACCELERATION_STRUCTURE_INPUTS {
         Type: D3D12_RAYTRACING_ACCELERATION_STRUCTURE_TYPE_TOP_LEVEL,
         DescsLayout: D3D12_ELEMENTS_LAYOUT_ARRAY,

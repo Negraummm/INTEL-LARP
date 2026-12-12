@@ -184,10 +184,12 @@ static UNTRANSLATED: AtomicU64 = AtomicU64::new(0);
 /// Active replacements that cannot be used with the wide descriptor heap
 /// (called from `descriptor::host` when probing the view limit).
 pub(super) fn missing_wide_variants() -> usize {
-    FOLDER
-        .get()
-        .and_then(|folder| folder.as_ref().ok())
-        .map_or(0, |files| files.values().filter(|file| file.wide.is_none()).count())
+    FOLDER.get().and_then(|folder| folder.as_ref().ok()).map_or(0, |files| {
+        files
+            .values()
+            .filter(|file| file.wide.is_none() || file.intel.as_ref().is_some_and(|intel| intel.wide.is_none()))
+            .count()
+    })
 }
 
 /// Programs replaced without a translation (an interface from the layout and the file).

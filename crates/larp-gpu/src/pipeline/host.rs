@@ -142,7 +142,7 @@ fn integer_format(f: DXGI_FORMAT) -> bool {
 /// is no integer one and has write mask 0 also gets a blend that writes what
 /// is there ([`host_blend_for`]).
 fn host_blend(blend: &D3D12_BLEND_DESC, targets: &D3D12_RT_FORMAT_ARRAY) -> D3D12_BLEND_DESC {
-    host_blend_for(blend, targets, crate::host::is_intel())
+    host_blend_for(blend, targets, crate::host::is_intel_vendor())
 }
 
 /// [`host_blend`] for a host that is (`intel`) or is not an Intel card under
@@ -738,8 +738,8 @@ impl HostPipeline {
         let host = host()?;
         // The adapter does not change for the process: ask DXGI once, not
         // once per pipeline.
-        static IS_AMD: OnceLock<bool> = OnceLock::new();
-        let is_amd = *IS_AMD.get_or_init(|| host.is_amd());
+        static IS_AMD_OR_INTEL: OnceLock<bool> = OnceLock::new();
+        let is_amd = *IS_AMD_OR_INTEL.get_or_init(|| host.is_amd() || crate::host::is_intel_vendor());
 
         // The root signature the translated shaders' bindings define.
         let mut params: Vec<D3D12_ROOT_PARAMETER1> = Vec::new();

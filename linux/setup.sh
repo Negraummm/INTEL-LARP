@@ -27,7 +27,7 @@ Options:
   --dlss-dir <dir>     Copy/symlink user-provided nvngx_dlss.dll from <dir>
   --skip-d3dcompiler   Skip winetricks installation of native d3dcompiler_47.dll
   --force-d3dcompiler  Reinstall native d3dcompiler_47.dll via winetricks even if present
-  --skip-fsr           AMD: do not fetch AMD's signed FidelityFX DLLs (FSR 4 upscaling and frame generation)
+  --skip-fsr           AMD/Intel: do not fetch AMD's signed FidelityFX DLLs (FSR upscaling and frame generation)
   -h, --help           Show this help message
 EOF
 }
@@ -104,6 +104,23 @@ if [[ "$CHECK_ONLY" -eq 1 ]]; then
         printf '  %s: missing in %s\n' "$dll" "$LARP_LINUX_DLSS_DIR"
       fi
     done
+  elif [[ "$GPU_VENDOR" == "amd" || "$GPU_VENDOR" == "intel" ]]; then
+    if [[ -f "$LARP_LINUX_FSR_DIR/amd_fidelityfx_loader_dx12.dll" ]]; then
+      printf '  fsr dlls:    present (%s)\n' "$LARP_LINUX_FSR_DIR"
+    elif [[ -f "$REPO_ROOT/bin/fsr/amd_fidelityfx_loader_dx12.dll" ]]; then
+      printf '  fsr dlls:    present (%s)\n' "$REPO_ROOT/bin/fsr"
+    else
+      printf '  fsr dlls:    missing (run setup without --skip-fsr)\n'
+    fi
+    if [[ "$GPU_VENDOR" == "intel" ]]; then
+      if [[ -f "$LARP_LINUX_XESS_DIR/libxess.dll" ]]; then
+        printf '  xess dll:    present (%s)\n' "$LARP_LINUX_XESS_DIR"
+      elif [[ -f "$REPO_ROOT/bin/xess/libxess.dll" ]]; then
+        printf '  xess dll:    present (%s)\n' "$REPO_ROOT/bin/xess"
+      else
+        printf '  xess dll:    missing (place libxess.dll in bin/xess or %s)\n' "$LARP_LINUX_XESS_DIR"
+      fi
+    fi
   fi
   exit 0
 fi
@@ -139,6 +156,7 @@ mkdir -p \
   "$LARP_LINUX_FSR_DIR" \
   "$WINEPREFIX" \
   "$LARP_LINUX_CACHE/gl-shader-cache" \
+  "$LARP_LINUX_CACHE/mesa-shader-cache" \
   "$LARP_LINUX_CACHE/dstorage" \
   "$LARP_LINUX_CACHE/images" \
   "$LARP_LINUX_CACHE/pipelines" \
@@ -225,11 +243,11 @@ FSR_DLLS=(
   'amd_fidelityfx_upscaler_dx12.dll aad4fccccb29084a655f9a4f9f613bd22c8c03fb4a0f8840148cc6543b4ccace'
   'amd_fidelityfx_framegeneration_dx12.dll e6843252f58b0341a0d80f6a20bc0d840643ee95bc48c22cac08745344577bb6'
 )
-if [[ "$GPU_VENDOR" == "amd" && "$SKIP_FSR" -eq 0 \
+if [[ ( "$GPU_VENDOR" == "amd" || "$GPU_VENDOR" == "intel" ) && "$SKIP_FSR" -eq 0 \
       && -f "$REPO_ROOT/bin/fsr/amd_fidelityfx_loader_dx12.dll" ]]; then
   # A release package ships them in bin/fsr, which larp.exe loads by itself.
-  printf 'FidelityFX DLLs (FSR 4): in the package (bin/fsr), nothing to fetch.\n'
-elif [[ "$GPU_VENDOR" == "amd" && "$SKIP_FSR" -eq 0 ]]; then
+  printf 'FidelityFX DLLs (FSR): in the package (bin/fsr), nothing to fetch.\n'
+elif [[ ( "$GPU_VENDOR" == "amd" || "$GPU_VENDOR" == "intel" ) && "$SKIP_FSR" -eq 0 ]]; then
   fsr_ok=1
   for entry in "${FSR_DLLS[@]}"; do
     name="${entry%% *}"

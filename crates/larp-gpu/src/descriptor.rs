@@ -336,7 +336,7 @@ impl Drop for Heap {
         // (`crate::host::retire`; MaxiMaster3557's cnf-larp-arc-b580
         // `1474ba18`, one of the changes a B580 no longer hung with, #2246).
         // On every other host it goes with this heap's fields, as before.
-        if crate::host::is_intel()
+        if crate::host::is_intel_vendor()
             && let Some(Some(host)) = self.host.take()
         {
             crate::host::retire(host);

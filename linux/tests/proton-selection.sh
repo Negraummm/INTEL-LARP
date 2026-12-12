@@ -291,6 +291,11 @@ using_radv_env() {
 
 drm_amd="$TMP/drm-amd"
 fake_drm_vendor "$drm_amd" 0 0x1002
+drm_intel="$TMP/drm-intel"
+fake_drm_vendor "$drm_intel" 0 0x8086
+drm_intel_amd="$TMP/drm-intel-amd"
+fake_drm_vendor "$drm_intel_amd" 0 0x8086
+fake_drm_vendor "$drm_intel_amd" 1 0x1002
 drm_mixed="$TMP/drm-mixed"
 fake_drm_vendor "$drm_mixed" 0 0x1002
 fake_drm_vendor "$drm_mixed" 1 0x10de
@@ -299,6 +304,10 @@ fake_drm_vendor "$drm_mixed_rev" 0 0x10de
 fake_drm_vendor "$drm_mixed_rev" 1 0x1002
 
 check "detect_gpu: AMD-only sysfs (0x1002)" "$(detect_gpu_env "$drm_amd")" amd
+check "detect_gpu: Intel-only sysfs (0x8086)" "$(detect_gpu_env "$drm_intel")" intel
+check "detect_gpu: mixed Intel+AMD sysfs defaults to amd" "$(detect_gpu_env "$drm_intel_amd")" amd
+check "detect_gpu: mixed Intel+AMD with LARP_LINUX_GPU=intel" \
+  "$(detect_gpu_env "$drm_intel_amd" LARP_LINUX_GPU=intel)" intel
 check "detect_gpu: mixed AMD+NVIDIA sysfs defaults to nvidia" "$(detect_gpu_env "$drm_mixed")" nvidia
 check "detect_gpu: mixed NVIDIA+AMD sysfs defaults to nvidia" "$(detect_gpu_env "$drm_mixed_rev")" nvidia
 check "detect_gpu: mixed AMD+NVIDIA with LARP_LINUX_GPU=amd" \

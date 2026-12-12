@@ -140,10 +140,12 @@ pub enum Generator {
     Mvfg,
     /// DittoSR's, through its runtime, on the same path as AMD's.
     Ditto,
+    /// Intel XeSS Frame Generation (XeFG), through libxess_fg.dll swap chain proxy.
+    Xefg,
 }
 
 impl Generator {
-    const ALL: [Generator; 4] = [Generator::Dlss, Generator::Fsr, Generator::Mvfg, Generator::Ditto];
+    const ALL: [Generator; 5] = [Generator::Dlss, Generator::Fsr, Generator::Mvfg, Generator::Ditto, Generator::Xefg];
 
     fn index(self) -> usize {
         self as usize
@@ -155,6 +157,7 @@ impl Generator {
             Generator::Fsr => "FSR",
             Generator::Mvfg => "MVFG",
             Generator::Ditto => "DittoSR",
+            Generator::Xefg => "XeSS",
         }
     }
 
@@ -166,6 +169,7 @@ impl Generator {
             Generator::Fsr => "layer: FSR frame generation",
             Generator::Mvfg => "layer: MVFG frame generation",
             Generator::Ditto => "layer: DittoSR frame generation",
+            Generator::Xefg => "layer: XeSS frame generation",
         }
     }
 
@@ -189,7 +193,7 @@ static ASKED_GENERATOR: AtomicU32 = AtomicU32::new(0);
 /// each generates to one of the title's, or why it is not there.
 /// (`crate::mfg::effective_max_generated` is applied dynamically so late
 /// `nvngx_dlssg.dll` loads on Ada/Blackwell are never frozen at 2x.)
-static OFFERED: [OnceLock<Result<u32, String>>; 4] = [const { OnceLock::new() }; 4];
+static OFFERED: [OnceLock<Result<u32, String>>; 5] = [const { OnceLock::new() }; 5];
 
 /// The versions of FSR frame generation AMD's runtime offers on the card,
 /// newest first; and the one it runs for the last context made.
@@ -197,7 +201,7 @@ static FSR_VERSIONS: OnceLock<Vec<String>> = OnceLock::new();
 static FSR_RUNS: Mutex<Option<String>> = Mutex::new(None);
 
 /// Why a generator was given up for the run, once it was.
-static GAVE_UP: [OnceLock<String>; 4] = [const { OnceLock::new() }; 4];
+static GAVE_UP: [OnceLock<String>; 5] = [const { OnceLock::new() }; 5];
 
 /// Frame generation does without [`prepare`] only where the layer does not
 /// answer the title's upscaler.
@@ -215,6 +219,7 @@ fn not_prepared(generator: Generator) -> String {
         Generator::Dlss => Some(crate::dlss::DLSS),
         Generator::Fsr => Some(crate::dlss::FSR),
         Generator::Ditto => Some(crate::dlss::DITTO),
+        Generator::Xefg => Some(crate::dlss::XESS),
         Generator::Mvfg => None,
     };
     no_upscaler(upscaler.and_then(crate::dlss::why_missing))
@@ -254,9 +259,28 @@ fn chosen() -> Generator {
         2 => Generator::Fsr,
         3 => Generator::Mvfg,
         4 => Generator::Ditto,
+        5 => Generator::Xefg,
+        _ if crate::host::is_intel_vendor() && can(Generator::Xefg) => Generator::Xefg,
         _ if !can(Generator::Dlss) && can(Generator::Fsr) => Generator::Fsr,
+        _ if !can(Generator::Dlss) && can(Generator::Xefg) => Generator::Xefg,
         _ => Generator::Dlss,
     }
+}
+
+pub(crate) fn asked_xefg() -> bool {
+    ASKED_GENERATOR.load(Relaxed) == 5
+}
+
+pub(crate) fn chosen_is_xefg() -> bool {
+    chosen() == Generator::Xefg
+}
+
+pub(crate) fn note_xefg_generated(count: u64) {
+    GENERATED[Generator::Xefg.index()].fetch_add(count, Relaxed);
+}
+
+pub(crate) fn give_up_xefg(why: &str) {
+    let _ = GAVE_UP[Generator::Xefg.index()].set(why.to_owned());
 }
 
 /// The generator that generates when frames are asked for, and the most
@@ -290,7 +314,7 @@ pub fn ask(count: u32) -> u32 {
 pub fn ask_generator(which: Option<u32>) {
     ASKED_GENERATOR.store(
         match which {
-            Some(n @ (1..=4)) => n,
+            Some(n @ (1..=5)) => n,
             _ => 0,
         },
         Relaxed,
@@ -305,6 +329,9 @@ pub fn status() -> String {
         return String::new();
     }
     if let Some(said) = crate::slfg::status() {
+        return said;
+    }
+    if let Some(said) = crate::xefg::status(asked) {
         return said;
     }
     let (generator, most) = match offered() {
@@ -325,6 +352,7 @@ pub fn status() -> String {
             Generator::Fsr => larp_core::i18n::format("status.fg_fsr_active", &[&count, &(count + 1), &fsr_version()]),
             Generator::Mvfg => larp_core::i18n::format("status.fg_mvfg_active", &[&count, &(count + 1)]),
             Generator::Ditto => larp_core::i18n::format("status.fg_ditto_active", &[&count, &(count + 1)]),
+            Generator::Xefg => format!("XeSS {}x ({} generated per frame)", count + 1, count),
         }
     };
     if asked > most {
@@ -417,6 +445,7 @@ pub fn prepare() -> Vec<String> {
             Generator::Fsr => available_fsr(),
             Generator::Mvfg => available_mvfg(),
             Generator::Ditto => available_ditto(),
+            Generator::Xefg => available_xefg(),
         });
         let found = offered_by(generator);
         let name = generator.name();
@@ -427,6 +456,7 @@ pub fn prepare() -> Vec<String> {
                 match generator {
                     Generator::Dlss | Generator::Mvfg | Generator::Ditto => String::new(),
                     Generator::Fsr => format!("; versions {}", FSR_VERSIONS.get().map_or(String::new(), |v| v.join(", "))),
+                    Generator::Xefg => crate::xefg::version().map_or(String::new(), |v| format!("; version {v}")),
                 }
             ),
             Err(why) => format!("frame generation by {name} not there: {why}"),
@@ -443,6 +473,13 @@ pub fn prepare() -> Vec<String> {
         },
     ));
     lines
+}
+
+fn available_xefg() -> Result<u32, String> {
+    if CAMERA_SOURCE.get().is_none() {
+        return Err(NO_CAMERA_HOOK.to_owned());
+    }
+    crate::xefg::prepare()
 }
 
 /// The most frames NGX's feature generates to one of the title's, or why
@@ -835,11 +872,11 @@ static SUBMITTED: Mutex<Option<Inputs>> = Mutex::new(None);
 
 // Since the last report.
 /// By generator ([`Generator::index`]).
-static GENERATED: [AtomicU64; 4] = [const { AtomicU64::new(0) }; 4];
+static GENERATED: [AtomicU64; 5] = [const { AtomicU64::new(0) }; 5];
 static PRESENTED: AtomicU64 = AtomicU64::new(0);
 static TITLE_FRAMES: AtomicU64 = AtomicU64::new(0);
 /// By generator.
-static FAILED: [AtomicU64; 4] = [const { AtomicU64::new(0) }; 4];
+static FAILED: [AtomicU64; 5] = [const { AtomicU64::new(0) }; 5];
 static NO_INPUTS: AtomicU64 = AtomicU64::new(0);
 static NO_CAMERA: AtomicU64 = AtomicU64::new(0);
 static STEPPED_ASIDE: AtomicU64 = AtomicU64::new(0);
@@ -849,7 +886,7 @@ static DROPPED: AtomicU64 = AtomicU64::new(0);
 static COPIED: AtomicU64 = AtomicU64::new(0);
 static UNSUBMITTED: AtomicU64 = AtomicU64::new(0);
 /// Since the start; by generator.
-static FEATURES: [AtomicU64; 4] = [const { AtomicU64::new(0) }; 4];
+static FEATURES: [AtomicU64; 5] = [const { AtomicU64::new(0) }; 5];
 static COPIES_MADE: AtomicU64 = AtomicU64::new(0);
 
 fn describe(texture: &ID3D12Resource) -> (D3D12_RESOURCE_DESC, (u64, u32, i32)) {
@@ -924,8 +961,8 @@ pub(crate) const CARD_INPUTS: &str = "layer: frame generation's copies of depth 
 /// `title_list`: the frame's depth and motion vectors are copied where the
 /// dispatch stands, and its camera is read.
 pub(crate) fn dispatched(list: &HostList, title_list: This, d: &Dispatched) {
-    // Streamline's frame generation (`crate::slfg`) tags the same copies.
-    if generated_each() == 0 && !(crate::slfg::live() && asked() != 0) {
+    // Streamline and XeFG tag the same depth/motion-vector copies.
+    if generated_each() == 0 && !((crate::slfg::live() || crate::xefg::active_for_present()) && asked() != 0) {
         return;
     }
     let _zone = larp_tracy::zone!("frame generation: copy the frame's inputs");
@@ -1772,6 +1809,7 @@ fn make_feature(list: &ID3D12GraphicsCommandList, made: Made) -> Option<Feature>
                 None
             }
         },
+        Generator::Xefg => None,
     };
     memory("right after the frame generation feature is made");
     let of = of?;
@@ -2343,7 +2381,7 @@ pub(crate) fn present(
         picture,
         render: inputs.render,
         flags: match generator {
-            Generator::Dlss | Generator::Mvfg => 0,
+            Generator::Dlss | Generator::Mvfg | Generator::Xefg => 0,
             Generator::Fsr | Generator::Ditto => {
                 crate::fsrfg::flags(inputs.depth_inverted, inputs.vectors_jittered, inputs.vectors_at_output, format)
             }
@@ -2540,7 +2578,7 @@ pub(crate) fn present(
     if feature.is_none() || failure.is_some() {
         failed.fetch_add(1, Relaxed);
         if let Some(why) = failure {
-            static SAID: [AtomicBool; 4] = [const { AtomicBool::new(false) }; 4];
+            static SAID: [AtomicBool; 5] = [const { AtomicBool::new(false) }; 5];
             if !SAID[generator.index()].swap(true, Relaxed) {
                 tracing::error!(
                     "{} frame generation: {why}; the frame is presented as it is (said once; counted)",
@@ -2922,8 +2960,8 @@ pub(crate) fn report(frames: f64) {
     }
     let take = |v: &AtomicU64| v.swap(0, Relaxed) as f64;
     let per_second = |v: f64| if seconds > 0.0 { v / seconds } else { 0.0 };
-    let [dlss, fsr, mvfg, ditto] = Generator::ALL.map(|g| g.index());
-    for (name, index) in [("MVFG", mvfg), ("DittoSR", ditto)] {
+    let [dlss, fsr, mvfg, ditto, xefg] = Generator::ALL.map(|g| g.index());
+    for (name, index) in [("MVFG", mvfg), ("DittoSR", ditto), ("XeSS", xefg)] {
         tracing::debug!(
             "  frame generation by {name}: per second {:.1} frames generated; per frame of the title {:.2} failed; \
              since the start {} contexts made",
@@ -2983,9 +3021,9 @@ pub(crate) struct ForStreamline {
     /// The title's camera of the frame and of the frame before it, when the
     /// viewport record is the camera of the dispatch (#3838).
     camera: Option<StreamlineCamera>,
-    jitter: [f32; 2],
-    vectors_scale: [f32; 2],
-    reset: bool,
+    pub(crate) jitter: [f32; 2],
+    pub(crate) vectors_scale: [f32; 2],
+    pub(crate) reset: bool,
     depth_inverted: bool,
     vectors_jittered: bool,
     /// Held until a later present (the copies the tags name).
@@ -3224,6 +3262,23 @@ impl ForStreamline {
         self.camera.is_some()
     }
 
+    // Row-major view and projection 4x4 matrices for XeFG frame constants.
+    pub(crate) fn xefg_matrices(&self) -> ([f32; 16], [f32; 16]) {
+        let flatten = |m: [[f32; 4]; 4]| -> [f32; 16] {
+            [
+                m[0][0], m[0][1], m[0][2], m[0][3],
+                m[1][0], m[1][1], m[1][2], m[1][3],
+                m[2][0], m[2][1], m[2][2], m[2][3],
+                m[3][0], m[3][1], m[3][2], m[3][3],
+            ]
+        };
+        let (view, proj) = match &self.camera {
+            Some(cam) => (single(&cam.view.from_world), single(&cam.view.to_clip)),
+            None => (IDENTITY, self.projection.to_clip),
+        };
+        (flatten(view), flatten(proj))
+    }
+
     /// Streamline's common constants of the frame. The title's vectors
     /// include the camera's motion (`camera_motion_included`); the camera
     /// itself is the title's when there is one ([`StreamlineCameraConstants::of`]).
@@ -3447,6 +3502,7 @@ mod card_time_tests {
             "layer: FSR frame generation",
             "layer: MVFG frame generation",
             "layer: DittoSR frame generation",
+            "layer: XeSS frame generation",
             "layer: frame generation's copies of the title's picture",
             "layer: frame generation's pictures into the window",
         ];

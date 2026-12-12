@@ -290,7 +290,7 @@ impl Pending {
             // On an Intel card under Windows the pipeline nobody took goes once the
             // submissions running now have finished (the fork cnf-larp-arc-b580's
             // `ed0a635e`, #2246); on every other host here, as before.
-            if crate::host::is_intel() {
+            if crate::host::is_intel_vendor() {
                 crate::host::retire(made);
             } else {
                 drop(made);
@@ -2978,7 +2978,7 @@ fn warm_fingerprint() -> String {
         h.update(source.as_bytes());
     }
     h.update(env!("CARGO_PKG_VERSION").as_bytes());
-    h.update(&[u8::from(amd_host())]);
+    h.update(&crate::host::host_vendor().to_le_bytes());
     h.update(&driver_version().to_le_bytes());
     h.finalize().to_hex()[..16].to_owned()
 }

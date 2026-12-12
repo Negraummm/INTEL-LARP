@@ -27,7 +27,7 @@ Options:
   --dry-run                Prepare without passing --execute to larp.exe
   --setup                  Run linux/setup.sh before launching
   --profile <name>         Binary profile: release (default), diag, or tracy
-  --gpu <auto|nvidia|amd>  Override GPU vendor detection
+  --gpu <auto|nvidia|amd|intel>  Override GPU vendor detection
   --no-tail                Do not stream play.log to stdout while running
   --print-env              Print resolved environment and command, then exit
   -h, --help               Show this help message
@@ -55,7 +55,7 @@ while [[ $# -gt 0 ]]; do
       ;;
     --gpu)
       if [[ $# -lt 2 ]]; then
-        printf 'error: --gpu requires auto, nvidia, or amd.\n' >&2
+        printf 'error: --gpu requires auto, nvidia, amd, or intel.\n' >&2
         exit 1
       fi
       export LARP_LINUX_GPU="$2"
@@ -267,6 +267,37 @@ case "$GPU_VENDOR" in
       export LARP_UPSCALER_SCALE="${LARP_UPSCALER_SCALE:-balanced}"
     fi
     ;;
+  intel)
+    export VKD3D_FILTER_DEVICE_NAME="${VKD3D_FILTER_DEVICE_NAME:-Intel}"
+    export DXVK_FILTER_DEVICE_NAME="${DXVK_FILTER_DEVICE_NAME:-Intel}"
+    export MESA_SHADER_CACHE_DIR="${MESA_SHADER_CACHE_DIR:-$LARP_LINUX_CACHE/mesa-shader-cache}"
+    export MESA_SHADER_CACHE_MAX_SIZE="${MESA_SHADER_CACHE_MAX_SIZE:-12G}"
+    # Enable Intel Arc committed-hit shader replacements (intel/) and Xe2 SIMD16 LDS fence by default.
+    export LARP_COMMITTED_GUARD="${LARP_COMMITTED_GUARD:-1}"
+    export LARP_LDS_WAVE_FENCE="${LARP_LDS_WAVE_FENCE:-1}"
+    if [[ -z "${LARP_XESS_PATH:-}" && -f "$LARP_LINUX_XESS_DIR/libxess.dll" ]]; then
+      LARP_XESS_PATH="$(larp_to_wine_path "$LARP_LINUX_XESS_DIR")"
+      export LARP_XESS_PATH
+    elif [[ -z "${LARP_XESS_PATH:-}" && -f "$REPO_ROOT/bin/xess/libxess.dll" ]]; then
+      LARP_XESS_PATH="$(larp_to_wine_path "$REPO_ROOT/bin/xess")"
+      export LARP_XESS_PATH
+    fi
+    if [[ -z "${LARP_FSR_PATH:-}" && -f "$LARP_LINUX_FSR_DIR/amd_fidelityfx_loader_dx12.dll" ]]; then
+      LARP_FSR_PATH="$(larp_to_wine_path "$LARP_LINUX_FSR_DIR")"
+      export LARP_FSR_PATH
+    elif [[ -z "${LARP_FSR_PATH:-}" && -f "$REPO_ROOT/bin/fsr/amd_fidelityfx_loader_dx12.dll" ]]; then
+      # Release package: the DLLs it ships.
+      LARP_FSR_PATH="$(larp_to_wine_path "$REPO_ROOT/bin/fsr")"
+      export LARP_FSR_PATH
+    fi
+    if [[ -n "${LARP_XESS_PATH:-}" ]]; then
+      export LARP_UPSCALER="${LARP_UPSCALER:-xess}"
+      export LARP_UPSCALER_SCALE="${LARP_UPSCALER_SCALE:-balanced}"
+    elif [[ -n "${LARP_FSR_PATH:-}" ]]; then
+      export LARP_UPSCALER="${LARP_UPSCALER:-fsr}"
+      export LARP_UPSCALER_SCALE="${LARP_UPSCALER_SCALE:-balanced}"
+    fi
+    ;;
 esac
 
 PV_RW="$(larp_collect_pv_paths \
@@ -276,6 +307,8 @@ PV_RW="$(larp_collect_pv_paths \
   "$LARP_LINUX_CACHE" \
   "$WINEPREFIX" \
   "$LARP_LINUX_DLSS_DIR" \
+  "$LARP_LINUX_FSR_DIR" \
+  "$LARP_LINUX_XESS_DIR" \
   "${dlss_symlinks[@]}")"
 if [[ -n "$PV_RW" ]]; then
   export PRESSURE_VESSEL_FILESYSTEMS_RW="$PV_RW"
@@ -303,6 +336,10 @@ LARP_CACHE_DIR:               $LARP_CACHE_DIR
 LARP_DATA_DIR:                $LARP_DATA_DIR
 LARP_SHADER_REPLACE:          ${LARP_SHADER_REPLACE:-}
 LARP_DLSS_PATH:               ${LARP_DLSS_PATH:-}
+LARP_FSR_PATH:                ${LARP_FSR_PATH:-}
+LARP_XESS_PATH:               ${LARP_XESS_PATH:-}
+LARP_COMMITTED_GUARD:         ${LARP_COMMITTED_GUARD:-}
+LARP_LDS_WAVE_FENCE:          ${LARP_LDS_WAVE_FENCE:-}
 LARP_UPSCALER:                ${LARP_UPSCALER:-}
 LARP_UPSCALER_SCALE:          ${LARP_UPSCALER_SCALE:-}
 LARP_FRAME_GENERATION:        ${LARP_FRAME_GENERATION:-}
@@ -318,7 +355,7 @@ EOF
   exit 0
 fi
 
-mkdir -p "$(dirname "$LARP_LINUX_LOG")" "$LARP_LINUX_DATA/data" "$LARP_LINUX_CACHE/gl-shader-cache"
+mkdir -p "$(dirname "$LARP_LINUX_LOG")" "$LARP_LINUX_DATA/data" "$LARP_LINUX_CACHE/gl-shader-cache" "$LARP_LINUX_CACHE/mesa-shader-cache"
 : > "$LARP_LINUX_LOG"
 
 BATCH_ARGS=()
@@ -366,7 +403,7 @@ fi
 # build, which is what a Proton prefix reports ("the context could not be made (FidelityFX 6)").
 # Report Windows 11 to larp.exe only (Wine's per-program setting), once per prefix.
 # LARP_WIN11=0 leaves the prefix as it is.
-if [[ "$DRY_RUN" -eq 0 && "$GPU_VENDOR" == "amd" && -n "${LARP_FSR_PATH:-}" && "${LARP_WIN11:-1}" != "0" ]]     && ! larp_has_win11_appdefault "$WINEPREFIX/pfx/user.reg"; then
+if [[ "$DRY_RUN" -eq 0 && ( "$GPU_VENDOR" == "amd" || "$GPU_VENDOR" == "intel" ) && -n "${LARP_FSR_PATH:-}" && "${LARP_WIN11:-1}" != "0" ]]     && ! larp_has_win11_appdefault "$WINEPREFIX/pfx/user.reg"; then
   printf 'Reporting Windows 11 to larp.exe for FSR frame generation (LARP_WIN11=0 skips this)...
 '
   if ! umu-run reg add 'HKCU\Software\Wine\AppDefaults\larp.exe' /v Version /t REG_SZ /d win11 /f >/dev/null 2>&1; then

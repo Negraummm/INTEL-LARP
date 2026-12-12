@@ -57,7 +57,7 @@ larp_load_dirs() {
       saved_names+=("$var")
       saved_vals["$var"]="${!var}"
     fi
-  done < <(compgen -e LARP_ || true; printf '%s\n' WINEPREFIX PROTONPATH GAMEID VKD3D_CONFIG RADV_EXPERIMENTAL AMD_VULKAN_ICD VK_DRIVER_FILES VK_ICD_FILENAMES)
+  done < <(compgen -e LARP_ || true; printf '%s\n' WINEPREFIX PROTONPATH GAMEID VKD3D_CONFIG VKD3D_FILTER_DEVICE_NAME DXVK_FILTER_DEVICE_NAME MESA_SHADER_CACHE_DIR MESA_SHADER_CACHE_MAX_SIZE RADV_EXPERIMENTAL AMD_VULKAN_ICD VK_DRIVER_FILES VK_ICD_FILENAMES)
 
   if [[ -f "$cfg" && "$cfg" != "/dev/null" ]]; then
     local allexport_was=0
@@ -106,6 +106,7 @@ larp_load_config() {
   export LARP_LINUX_CACHE
   export LARP_LINUX_DLSS_DIR="${LARP_LINUX_DLSS_DIR:-$LARP_LINUX_DATA/dlss}"
   export LARP_LINUX_FSR_DIR="${LARP_LINUX_FSR_DIR:-$LARP_LINUX_DATA/fsr}"
+  export LARP_LINUX_XESS_DIR="${LARP_LINUX_XESS_DIR:-$LARP_LINUX_DATA/xess}"
   export LARP_LINUX_LOG="${LARP_LINUX_LOG:-$LARP_LINUX_DATA/play.log}"
 }
 
@@ -548,14 +549,14 @@ larp_detect_gpu() {
   local override="${LARP_LINUX_GPU:-auto}"
   override="${override,,}"
   case "$override" in
-    nvidia|amd)
+    nvidia|amd|intel)
       printf '%s\n' "$override"
       return 0
       ;;
   esac
 
   local drm_dir="${LARP_DRM_SYSFS:-/sys/class/drm}"
-  local vendor_file vendor has_nvidia=0 has_amd=0
+  local vendor_file vendor has_nvidia=0 has_amd=0 has_intel=0
   for vendor_file in "$drm_dir"/card*/device/vendor; do
     [[ -r "$vendor_file" ]] || continue
     vendor="$(<"$vendor_file")"
@@ -563,6 +564,7 @@ larp_detect_gpu() {
     case "$vendor" in
       0x10de) has_nvidia=1 ;;
       0x1002) has_amd=1 ;;
+      0x8086) has_intel=1 ;;
     esac
   done
 
@@ -570,6 +572,8 @@ larp_detect_gpu() {
     printf 'nvidia\n'
   elif [[ "$has_amd" -eq 1 ]]; then
     printf 'amd\n'
+  elif [[ "$has_intel" -eq 1 ]]; then
+    printf 'intel\n'
   else
     printf 'unknown\n'
   fi
