@@ -1,4 +1,4 @@
-# ArcLight — Intel Arc Edition for Linux & Windows
+# ArcLight 1.0.0 — Intel Arc Edition for Linux & Windows
 
 [![License: GPL-3.0-or-later](https://img.shields.io/badge/license-GPL--3.0--or--later-blue.svg)](LICENSE)
 
@@ -24,7 +24,7 @@
   - Guarded `rt_counts.InterlockedAdd` behind `#ifdef LARP_DIAGNOSTICS` (zero-cost in release builds, tracked via `.diag-mode`).
   - Deduplicated 26 adjacent redundant `Committed/CandidateTriangleBarycentrics()` calls.
 
-### Inherited from VODKA v0.7.5
+### Core Engine & Performance Highlights
 - **Direct Root Signature bindings (`LARP_PROMOTE_BINDINGS`)** + 95 replacement shaders (including 4 `.cbvs` compute shaders).
 - **Early-Z recovery (`LARP_EARLY_DEPTH_RECOVER`)**, `CardConstPool`, adjacent texture transition runs (`LARP_TRANSITION_RUNS`), and `LARP_COALESCE_LIST_BARRIERS`.
 - **CPU & streaming overhaul for 8C/16T+ rigs:** `PriorityMode::Demand`, Dynamic LPT + 4-way Lighting/Phase 11 splits, lock-free `List::state` / `HostHeap` / `titleviews` seqlock, 3-level `PageBits` radix table, `fast-bcpack 0.2.0`, `x86-64-v3` (AVX2) + `codegen-units = 1`.
@@ -39,7 +39,7 @@
    bash linux/setup.sh --install-compiler
    bash linux/setup.sh --check
    ```
-2. **Place Intel XeSS / XeFG / XeLL DLLs** (`libxess.dll`, `libxess_fg.dll`, `libxell.dll`) in `bin/xess/` (or `xess/` beside `vodka.exe`, or `~/.local/share/larp/xess/`).
+2. **Place Intel XeSS / XeFG / XeLL DLLs** (`libxess.dll`, `libxess_fg.dll`, `libxell.dll`) in `bin/xess/` (or `xess/` beside `arclight.exe`, or `~/.local/share/larp/xess/`).
 3. **Run the game:**
    ```bash
    bash linux/run.sh /path/to/game_dir_or_game_scarlett_master.exe
@@ -60,15 +60,12 @@ Requirements: Rust (`1.98.1` via `rust-toolchain.toml` with `x86_64-pc-windows-m
 bash linux/build.sh --check-deps
 LARP_DXC_JOBS=12 bash linux/build.sh
 # Outputs:
-#   target/x86_64-pc-windows-msvc/release/vodka.exe
+#   target/x86_64-pc-windows-msvc/release/arclight.exe
 #   target/shader-replace/
 ```
 
 ---
 
-## Credits & License
-
-- **[VODKA](https://github.com/skuza-oss/vodka)** (`GPL-3.0-or-later`) by skuza-oss and contributors.
-- **[LarpCity](https://github.com/larpcity/larp)** (`GPL-3.0-or-later`), **emil-011** (`#1156` Intel exposure barrier), **MaxiMaster3557** (`cnf-larp-arc-b580`), **MrEikka/jaxe** (`xefg`), **VIctory**, **Darner**, and **XCL**.
+## License
 
 Licensed under **GPL-3.0-or-later**. See [LICENSE](LICENSE).

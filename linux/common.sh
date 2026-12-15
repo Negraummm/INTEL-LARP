@@ -34,10 +34,10 @@ state_path() {
 layout() {
     local target candidate
     root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd -P)
-    if [[ -f $root/vodka.exe ]]; then
+    if [[ -f $root/arclight.exe ]]; then
         bin=$root
         shaders=$root/shader-replace
-    elif [[ -f $root/bin/vodka.exe ]]; then
+    elif [[ -f $root/bin/arclight.exe ]]; then
         bin=$root/bin
         shaders=$root/bin/shader-replace
     else
@@ -52,17 +52,17 @@ layout() {
         shaders=$LARP_SHADER_REPLACE
     fi
     shaders=$(linux_path "$shaders")
-    [[ -f $bin/vodka.exe && -r $bin/vodka.exe ]] ||
-        die "Missing $bin/vodka.exe. Extract the complete portable ZIP or build with bash linux/build.sh."
-    if [[ -n ${VODKA_EXPECTED_CORE:-} ]]; then
-        [[ $bin/vodka.exe == "$VODKA_EXPECTED_CORE" && ! -L $bin/vodka.exe ]] ||
+    [[ -f $bin/arclight.exe && -r $bin/arclight.exe ]] ||
+        die "Missing $bin/arclight.exe. Extract the complete portable ZIP or build with bash linux/build.sh."
+    if [[ -n ${ARCLIGHT_EXPECTED_CORE:-} ]]; then
+        [[ $bin/arclight.exe == "$ARCLIGHT_EXPECTED_CORE" && ! -L $bin/arclight.exe ]] ||
             die 'The selected runtime changed. Check the installation.'
     fi
     compiler=$bin/d3dcompiler_47.dll
     for candidate in "$bin"/[dD]3[dD][cC][oO][mM][pP][iI][lL][eE][rR]_47.[dD][lL][lL]; do
         [[ -e $candidate || -L $candidate ]] || continue
         [[ ! -e $compiler || $compiler -ef $candidate ]] ||
-            die "Multiple copies of d3dcompiler_47.dll in $bin. Use a clean VODKA folder."
+            die "Multiple copies of d3dcompiler_47.dll in $bin. Use a clean ArcLight folder."
         compiler=$candidate
     done
     compiler_sha=3e56c1a0867aa04cbca948b3664fcac5d51275865cd044a45a3fd6ce636ee914
@@ -75,7 +75,7 @@ matches_hash() {
     [[ ${digest%% *} == "$2" ]]
 }
 
-# HadesX23 (VODKA #1103) recommends GE-Proton 11-16 or newer. Compare
+# Prefer GE-Proton 11-16 or newer (or Proton Experimental). Compare
 # versions across all Steam installs before choosing a fallback.
 find_proton() {
     local steam candidate name major minor best_major=-1 best_minor=-1
@@ -139,7 +139,7 @@ check_wine_dll() {
     [[ -f $dll ]] || dll=$WINEPREFIX/drive_c/windows/system32/$1.dll
     if [[ ! -f $dll || ! -s $dll || ! -r $dll ]] || ! is_x64_pe "$dll" 2>/dev/null ||
         dd if="$dll" bs=16 skip=4 count=1 status=none | LC_ALL=C grep -aqFx 'Wine builtin DLL'; then
-        die "Missing native $1.dll. Configure x64 vkd3d-proton (D3D12) and DXVK (DXGI) in $WINEPREFIX or beside vodka.exe."
+        die "Missing native $1.dll. Configure x64 vkd3d-proton (D3D12) and DXVK (DXGI) in $WINEPREFIX or beside arclight.exe."
     fi
 }
 
@@ -178,14 +178,14 @@ runner_paths() {
     [[ ${HOME:-} == /* ]] || die 'Set HOME to an absolute Linux path.'
     [[ ${XDG_DATA_HOME:-} == /* ]] || XDG_DATA_HOME=$HOME/.local/share
     [[ ${XDG_CACHE_HOME:-} == /* ]] || XDG_CACHE_HOME=$HOME/.cache
-    base=$XDG_DATA_HOME/vodka
+    base=$XDG_DATA_HOME/arclight
     default_data=$base/data
     if [[ ! -d $default_data/7952987A && -d $XDG_DATA_HOME/larp/data/7952987A ]]; then
         default_data=$XDG_DATA_HOME/larp/data
     fi
     data=$(state_path "${LARP_LINUX_DATA:-${LARP_DATA_DIR:-$default_data}}")
-    cache=$(state_path "${LARP_LINUX_CACHE:-${LARP_CACHE_DIR:-${XDG_CACHE_HOME:-$HOME/.cache}/vodka}}")
-    runner=${VODKA_RUNNER:-proton}
+    cache=$(state_path "${LARP_LINUX_CACHE:-${LARP_CACHE_DIR:-${XDG_CACHE_HOME:-$HOME/.cache}/arclight}}")
+    runner=${ARCLIGHT_RUNNER:-proton}
     WINEPREFIX=$(state_path "${WINEPREFIX:-$base/$runner}")
     export WINEPREFIX
     [[ $data/ != "$cache/"* && $cache/ != "$data/"* ]] ||
@@ -210,7 +210,7 @@ runner_paths() {
             check_wine_dll d3d12core
             check_wine_dll dxgi
             ;;
-        *) die 'VODKA_RUNNER must be proton or wine.' ;;
+        *) die 'ARCLIGHT_RUNNER must be proton or wine.' ;;
     esac
     command_path=$(realpath -s -- "$command_path")
 }
@@ -227,7 +227,7 @@ preflight() {
     done
     runner_paths
     if ! matches_hash "$compiler" "$compiler_sha"; then
-        [[ ! -e $compiler && ! -L $compiler ]] || die "Unexpected compiler at $compiler. Use a clean VODKA folder."
+        [[ ! -e $compiler && ! -L $compiler ]] || die "Unexpected compiler at $compiler. Use a clean ArcLight folder."
         matches_hash "$WINEPREFIX/drive_c/windows/system32/d3dcompiler_47.dll" "$compiler_sha" ||
             matches_hash "$WINEPREFIX/pfx/drive_c/windows/system32/d3dcompiler_47.dll" "$compiler_sha" ||
             die 'Missing Microsoft shader compiler. Run bash linux/setup.sh --install-compiler.'
