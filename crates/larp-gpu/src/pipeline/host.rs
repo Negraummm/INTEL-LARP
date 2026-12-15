@@ -909,12 +909,21 @@ pub(crate) struct HostPipeline {
 }
 
 /// The sun-tile depth pass and classifier can misclassify whole 16x16 tiles
-/// with promoted bindings on NVIDIA Ada. Select the unpromoted translation
-/// before building both the binding plan and the PSO. Shader hashes are
-/// stored as lowercase BLAKE3 prefixes by `shared_shader`.
+/// with promoted bindings on NVIDIA Ada, and Intel Arc keeps sun-tile and
+/// auto-exposure histogram passes on unpromoted bindings for stability.
 fn nvidia_lean_compute_guard(shaders: &[Arc<Shader>], host_nvidia: bool) -> bool {
     const SUN_TILE_HASHES: [&str; 2] = ["2f03a2df10503cef", "9991e29feaa26e3e"];
     host_nvidia && matches!(shaders, [cs] if cs.stage == "compute" && SUN_TILE_HASHES.contains(&cs.hash.as_str()))
+}
+
+fn intel_lean_compute_guard(shaders: &[Arc<Shader>], host_intel: bool) -> bool {
+    const INTEL_LEAN_HASHES: [&str; 4] = [
+        "2f03a2df10503cef",
+        "9991e29feaa26e3e",
+        "214cae4f6e1ef745",
+        "e622b718b6d9b057",
+    ];
+    host_intel && matches!(shaders, [cs] if cs.stage == "compute" && INTEL_LEAN_HASHES.contains(&cs.hash.as_str()))
 }
 
 /// Retry only an invalid layout that still has promotions to remove.
@@ -939,11 +948,12 @@ impl HostPipeline {
     /// state `g`, or for one compute shader. With `quad`, the quad mask
     /// variant of the graphics one (`super::quad_pipeline`).
     pub(crate) fn new(shaders: &[Arc<Shader>], g: Option<&GraphicsState>, quad: bool) -> Option<HostPipeline> {
-        let lean = nvidia_lean_compute_guard(shaders, larp_shader::emit::host_nvidia());
+        let lean = nvidia_lean_compute_guard(shaders, larp_shader::emit::host_nvidia())
+            || intel_lean_compute_guard(shaders, larp_shader::emit::host_is_intel());
         if lean {
             static LOGGED: std::sync::Once = std::sync::Once::new();
             LOGGED.call_once(|| {
-                tracing::info!(?shaders, "v0.7.3 NVIDIA sun-tile guard active: using unpromoted bindings");
+                tracing::info!(?shaders, "compute lean guard active: using unpromoted bindings");
             });
         }
         Self::build(shaders, g, quad, false, lean)

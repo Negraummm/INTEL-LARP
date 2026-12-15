@@ -6645,7 +6645,9 @@ impl State {
             })
         });
         list.bump_indirect_epoch();
-        crate::barriers::exposure_wait(list, &p.name);
+        for stage in &p.stages {
+            crate::barriers::exposure_wait(list, &stage.shader.hash);
+        }
         match p.group_base {
             Some((param, dword)) if x > crate::indirect::PART => {
                 // More than the host runs in one dimension: in parts.

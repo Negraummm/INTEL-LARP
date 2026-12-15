@@ -144,6 +144,12 @@ pub fn first_person_fov() -> Option<f32> {
 
 // The menu writes only the choice. The weather thread owns all game memory changes.
 static RAIN_FIX: AtomicU8 = AtomicU8::new(0);
+/// Whether the F10 settings overlay displays Portuguese (Brazil) instead of English.
+static MENU_LANG_PT: AtomicBool = AtomicBool::new(false);
+
+pub(crate) fn is_pt_br() -> bool {
+    MENU_LANG_PT.load(Ordering::Relaxed)
+}
 static RAIN_HOOK: AtomicBool = AtomicBool::new(false);
 
 /// None follows the launcher, so its environment value never locks F10.
@@ -283,6 +289,11 @@ fn env(s: &Setting) -> Option<(String, f64)> {
             _ => None,
         },
         Target::FirstPersonFov | Target::NeuralRendering | Target::NeuralRenderingScale | Target::RainFix => None,
+        Target::Language => match text.trim().to_ascii_lowercase().as_str() {
+            "en" | "en-us" | "english" => Some(0.0),
+            "pt" | "pt-br" | "pt_br" | "portuguese" | "portugues" => Some(1.0),
+            _ => None,
+        },
         Target::DrawScale => parse_scale_env(&text, 0.20, 1.50),
         Target::CrowdDensity | Target::TrafficDensity => parse_scale_env(&text, 0.0, 1.50),
         Target::PanelScale => parse_panel_scale_env(&text),
@@ -342,6 +353,7 @@ fn ours(target: Target, value: Option<f64>) {
         Target::CrowdDensity => crate::population::set_crowd(value.map(|v| v as f32)),
         Target::TrafficDensity => crate::population::set_traffic(value.map(|v| v as f32)),
         Target::RainFix => RAIN_FIX.store(value.map_or(0, |v| if v == 0.0 { 1 } else { 2 }), Ordering::Relaxed),
+        Target::Language => MENU_LANG_PT.store(value.is_some_and(|v| v >= 0.5), Ordering::Relaxed),
         Target::PanelScale => larp_gpu::overlay::ask_panel_scale((value.unwrap_or(1.0) * 100.0).round() as u32),
         Target::Field { .. } | Target::OutputSize { .. } | Target::DrawScale => {}
     }
@@ -355,6 +367,13 @@ fn ours_status(target: Target) -> String {
             "Rain Fix unavailable. Requires the weather hook for build 1.0.2.1.".into()
         }
         Target::RainFix => String::new(),
+        Target::Language => {
+            if is_pt_br() {
+                "Idioma atual: Portugues (Brasil).".into()
+            } else {
+                "Current language: English.".into()
+            }
+        }
         Target::Reflex => larp_gpu::reflex::status(),
         Target::FrameWarp | Target::FrameWarpReach => larp_gpu::framewarp::status(),
         Target::FrameGeneration => larp_gpu::dlssfg::status(),
@@ -582,9 +601,10 @@ fn install(path: PathBuf, file: file::File, opts: Vec<Opt>) {
         }
     );
     for o in opts.iter().filter(|o| matches!(o.def.target, Target::OutputSize { .. })) {
-        let given = match &o.env {
-            Some((_, v)) => format!("{} from {}", o.number(*v), o.def.env.unwrap_or_default()),
-            None => "the title's own, its saved setting".to_owned(),
+        let given = match (&o.env, o.wanted) {
+            (Some((_, v)), _) => format!("{} from {}", o.number(*v), o.def.env.unwrap_or_default()),
+            (None, Some(i)) => format!("{} from {}", o.def.choices[i].text, path.display()),
+            (None, None) => "the title's own, its saved setting".to_owned(),
         };
         println!("resolution     the title's output size this run: {given}");
     }
@@ -599,13 +619,13 @@ fn install(path: PathBuf, file: file::File, opts: Vec<Opt>) {
     });
 }
 
-/// The output size this run asks for (the environment's); `None` where the
-/// title keeps its own saved one. Known from [`load`] on.
+/// The output size this run asks for (the environment's, else settings.ini);
+/// `None` where the title keeps its own saved one. Known from [`load`] on.
 pub fn output_size() -> Option<(u32, u32)> {
     let guard = state();
     let s = guard.as_ref()?;
     let o = s.opts.iter().find(|o| matches!(o.def.target, Target::OutputSize { .. }))?;
-    o.env.as_ref().map(|(_, v)| size_of(*v))
+    o.written().map(size_of)
 }
 
 /// Whether this run keeps one of the title's screen effects (the variable's value, else the
@@ -788,7 +808,8 @@ unsafe fn get(block: *const u8, target: Target) -> Option<f64> {
             | Target::CrowdDensity
             | Target::TrafficDensity
             | Target::PanelScale
-            | Target::RainFix => None,
+            | Target::RainFix
+            | Target::Language => None,
         }
     }
 }
@@ -830,7 +851,8 @@ unsafe fn put(block: *mut u8, target: Target, v: f64) {
             | Target::CrowdDensity
             | Target::TrafficDensity
             | Target::PanelScale
-            | Target::RainFix => {}
+            | Target::RainFix
+            | Target::Language => {}
         }
     }
 }

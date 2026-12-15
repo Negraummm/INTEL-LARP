@@ -3046,6 +3046,7 @@ fn lane_constant_masks(st: &Structured) -> bool {
 static HOST_MAX_WAVE: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
 static HOST_NVIDIA: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 static HOST_IS_AMD: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+static HOST_IS_INTEL: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 /// Tells the translator whether the host GPU is AMD's (`VendorId == 0x1002`):
 /// the AMD-only forms below are on then. From larpcity/larp's AMD builds.
@@ -3119,6 +3120,16 @@ pub fn set_host_nvidia(on: bool) {
 /// Whether the host GPU is NVIDIA's ([`set_host_nvidia`]).
 pub fn host_nvidia() -> bool {
     HOST_NVIDIA.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+/// Tells the translator whether the host GPU is Intel's (`VendorId == 0x8086`).
+pub fn set_host_intel(on: bool) {
+    HOST_IS_INTEL.store(on, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// Whether the host GPU is Intel's ([`set_host_intel`]).
+pub fn host_is_intel() -> bool {
+    HOST_IS_INTEL.load(std::sync::atomic::Ordering::Relaxed)
 }
 
 #[cfg(test)]

@@ -744,18 +744,99 @@ fn rule() -> Row {
     row(Band::Rule, Vec::new())
 }
 
+fn tr_pt(en: &'static str, pt: &'static str) -> &'static str {
+    if super::is_pt_br() { pt } else { en }
+}
+
+fn localized_label(key: &str, fallback: &'static str) -> &'static str {
+    if !super::is_pt_br() {
+        return fallback;
+    }
+    match key {
+        "resolution" => "Resolucao",
+        "language" => "Idioma",
+        "display_mode" => "Modo de janela",
+        "hdr" => "HDR10",
+        "frame_rate" => "Limite de FPS",
+        "upscaler" => "Upscaler",
+        "upscaler_mode" => "Modo do upscaler",
+        "upscaler_sharpening" => "Nitidez do upscaler",
+        "dlss_sharpener" => "Filtro de nitidez",
+        "ray_reconstruction" => "Ray Reconstruction",
+        "neural_rendering" => "Neural Rendering (DLSS 5)",
+        "neural_rendering_resolution" => "Resolucao Neural Rendering",
+        "frame_generation" => "Geracao de quadros",
+        "frame_generator" => "Gerador de quadros",
+        "reflex" => "NVIDIA Reflex",
+        "frame_warp" => "Reflex 2 Frame Warp",
+        "frame_warp_reach" => "Alcance Frame Warp",
+        "texture_detail" => "Detalhe de texturas",
+        "first_person" => "Camera 1a pessoa",
+        "first_person_fov" => "FOV 1a pessoa",
+        "depth_of_field" => "Profundidade de campo",
+        "vignette" => "Vinheta",
+        "aim_vignette" => "Vinheta de mira/veloc.",
+        "dark_edges" => "Bordas escuras",
+        "heat_haze" => "Distorcao de calor",
+        "draw_scale" => "Escala de distancia",
+        "crowd_density" => "Densidade de NPCs",
+        "traffic_density" => "Densidade de trafego",
+        "scaling_mode" => "Escala de render (jogo)",
+        "taa" => "Anti-aliasing temporal",
+        "motion_blur" => "Desfoque de movimento",
+        "motion_blur_limit" => "Limite de motion blur",
+        "motion_blur_scale" => "Forca de motion blur",
+        "gamma" => "Gama",
+        "sync_interval" => "Sincronizacao vertical",
+        "rain_fix" => "Correcao de chuva (F10)",
+        "panel_scale" => "Tamanho do overlay F9",
+        _ => fallback,
+    }
+}
+
+fn localized_about(key: &str, fallback: &'static str) -> &'static str {
+    if !super::is_pt_br() {
+        return fallback;
+    }
+    match key {
+        "resolution" => "Resolucao de saida do jogo (janela e back buffers). Aplica no proximo inicio e salva em settings.ini.",
+        "language" => "Idioma deste menu F10: Ingles (en) ou Portugues Brasil (pt-br). Muda imediatamente.",
+        "display_mode" => "Borderless: tela cheia sem bordas com Alt+Tab instantaneo. Windowed: modo janela com borda.",
+        "hdr" => "Saida HDR10 (BT.2020 PQ). Requer HDR ativo no monitor; volta para SDR se indisponivel.",
+        "frame_rate" => "Taxa de quadros alvo do jogo (limite de FPS interno).",
+        "upscaler" => "Upscaler de imagem: XeSS (recomendado na Intel Arc), FSR, DLSS ou desligado.",
+        "upscaler_mode" => "Qualidade do upscaler: quality, balanced, performance ou ultra_performance.",
+        "upscaler_sharpening" => "Intensidade do filtro de nitidez apos o upscaler (0.0 a 1.0).",
+        "frame_generation" => "Multiplicador de geracao de quadros (2x a 4x com XeSS na Intel Arc).",
+        "frame_generator" => "Motor de geracao de quadros: XeSS (recomendado Intel Arc), FSR ou DLSS.",
+        "texture_detail" => "Nivel de detalhe das texturas em VRAM (full recomendado na B580 12 GB).",
+        "first_person" => "Alterna camera em primeira pessoa (atalho F7).",
+        "first_person_fov" => "Campo de visao horizontal (FOV) em primeira pessoa.",
+        "draw_scale" => "Escala a distancia de desenho de objetos e grama ao vivo.",
+        "crowd_density" => "Ajusta a densidade de pedestres ao vivo (0% a 150%).",
+        "traffic_density" => "Ajusta a densidade de veiculos ao vivo (0% a 150%).",
+        "panel_scale" => "Redimensiona o painel de desempenho F9 na tela.",
+        _ => fallback,
+    }
+}
+
 fn when_text(when: When) -> (&'static str, Tone) {
     match when {
-        When::Now => ("now", Tone::Now),
-        When::Reset => ("now, resets", Tone::Now),
-        When::Start(_) => ("next start", Tone::Later),
+        When::Now => (tr_pt("now", "agora"), Tone::Now),
+        When::Reset => (tr_pt("now, resets", "agora, reseta"), Tone::Now),
+        When::Start(_) => (tr_pt("next start", "proximo inicio"), Tone::Later),
     }
 }
 
 fn title_bar(page: usize) -> Row {
-    let mut title = vec![span(1, "Settings", Tone::Heading)];
+    let mut title = vec![span(1, tr_pt("Settings", "Configuracoes"), Tone::Heading)];
+    let tabs = if super::is_pt_br() {
+        ["Imagem", "Avancado", "Controles"]
+    } else {
+        ["Picture", "Untested", "Controls"]
+    };
     let mut column = 42;
-    for (i, name) in ["Picture", "Untested", "Controls"].iter().enumerate() {
+    for (i, name) in tabs.iter().enumerate() {
         let tone = if i == page { Tone::Value } else { Tone::Dim };
         let text = if i == page {
             format!("[{name}]")
@@ -858,7 +939,14 @@ fn show_controls(s: &State) {
     rows.push(row(
         Band::Plain,
         vec![
-            span(1, "Live Mouse & Keyboard (set in-game Controls preset to Classic).", Tone::Dim),
+            span(
+                1,
+                tr_pt(
+                    "Live Mouse & Keyboard (set in-game Controls preset to Classic).",
+                    "Mouse e Teclado ao vivo (use o preset Classico no jogo).",
+                ),
+                Tone::Dim,
+            ),
             span(WHEN_AT + 6, format!("{}/{}", at + 1, list.len()), Tone::Dim),
         ],
     ));
@@ -936,11 +1024,20 @@ fn show_controls(s: &State) {
     rows.push(row(Band::Plain, vec![span(1, status, Tone::Later)]));
     rows.push(rule());
     let hints = if s.menu.rebind.is_some() {
-        "Press key or Mouse1-5   Esc cancel   Delete clear"
+        tr_pt(
+            "Press key or Mouse1-5   Esc cancel   Delete clear",
+            "Pressione tecla ou Mouse1-5   Esc cancelar   Del limpar",
+        )
     } else if s.menu.edit.is_some() {
-        "Left/Right choose   A/Enter set   B/Esc cancel"
+        tr_pt(
+            "Left/Right choose   A/Enter set   B/Esc cancel",
+            "Esq/Dir escolher   A/Enter definir   B/Esc cancelar",
+        )
     } else {
-        "Up/Down move  Left/Right tab  Enter edit/rebind  Esc close  F10 hide"
+        tr_pt(
+            "Up/Down move  Left/Right tab  Enter edit/rebind  Esc close  F10 hide",
+            "Cima/Baixo mover  Esq/Dir aba  Enter editar  Esc fechar  F10 ocultar",
+        )
     };
     rows.push(row(Band::Plain, vec![span(1, hints, Tone::Dim)]));
     overlay::show(Panel { columns: COLUMNS, rows });
@@ -960,8 +1057,11 @@ fn show(s: &mut State) {
     let mut rows = Vec::new();
     rows.push(title_bar(page));
     let about_page = match PAGES[page] {
-        Page::Picture => "Read in the title's code.",
-        Page::Untested => "Read by the title; their effect on this host is not known.",
+        Page::Picture => tr_pt("Read in the title's code.", "Opcoes principais de imagem e desempenho."),
+        Page::Untested => tr_pt(
+            "Read by the title; their effect on this host is not known.",
+            "Opcoes avancadas do jogo (alterar pode afetar fidelidade 1:1).",
+        ),
     };
     rows.push(row(
         Band::Plain,
@@ -987,11 +1087,11 @@ fn show(s: &mut State) {
             continue;
         }
         let label_tone = if selected { Tone::Heading } else { Tone::Text };
-        let mut spans = vec![span(LABEL_AT, opt.def.label, label_tone)];
+        let mut spans = vec![span(LABEL_AT, localized_label(opt.def.key, opt.def.label), label_tone)];
         match (&opt.env, s.menu.edit.filter(|_| selected)) {
             (Some((text, _)), _) => {
                 spans.push(span(VALUE_AT, text.clone(), Tone::Fixed));
-                spans.push(span(WHEN_AT, "environment", Tone::Fixed));
+                spans.push(span(WHEN_AT, tr_pt("environment", "ambiente"), Tone::Fixed));
             }
             (None, Some(e)) => {
                 spans.push(span(
@@ -1019,7 +1119,9 @@ fn show(s: &mut State) {
     }
     rows.push(rule());
     let selected = list.get(at).map(|&o| &s.opts[o]);
-    let mut about = selected.map_or_else(Vec::new, |o| wrap(o.def.about, (COLUMNS - 2) as usize));
+    let mut about = selected.map_or_else(Vec::new, |o| {
+        wrap(localized_about(o.def.key, o.def.about), (COLUMNS - 2) as usize)
+    });
     about.resize(ABOUT_ROWS, String::new());
     for line in about.into_iter().take(ABOUT_ROWS) {
         rows.push(row(Band::Plain, vec![span(1, line, Tone::Text)]));
@@ -1043,7 +1145,11 @@ fn show(s: &mut State) {
                     Tone::Later
                 };
                 let running = if o.wanted != o.running && !matches!(when, When::Now | When::Reset) {
-                    format!("This run: {}.", o.text(o.running))
+                    if super::is_pt_br() {
+                        format!("Nesta sessao: {}.", o.text(o.running))
+                    } else {
+                        format!("This run: {}.", o.text(o.running))
+                    }
                 } else {
                     super::ours_status(o.def.target)
                 };
@@ -1072,11 +1178,20 @@ fn show(s: &mut State) {
     }
     rows.push(rule());
     let hints = if s.menu.edit.is_some() && selected.is_some_and(|o| o.def.target == Target::FirstPersonFov) {
-        "Left/Right adjust   Down reset   A/Enter save   B/Esc cancel"
+        tr_pt(
+            "Left/Right adjust   Down reset   A/Enter save   B/Esc cancel",
+            "Esq/Dir ajustar   Baixo resetar   A/Enter salvar   B/Esc cancelar",
+        )
     } else if s.menu.edit.is_some() {
-        "Left/Right choose   A/Enter set   B/Esc cancel"
+        tr_pt(
+            "Left/Right choose   A/Enter set   B/Esc cancel",
+            "Esq/Dir escolher   A/Enter definir   B/Esc cancelar",
+        )
     } else {
-        "Up/Down move   Left/Right page   A/Enter change   B/Esc close   F10 hide"
+        tr_pt(
+            "Up/Down move   Left/Right page   A/Enter change   B/Esc close   F10 hide",
+            "Cima/Baixo mover  Esq/Dir aba  A/Enter alterar  B/Esc fechar  F10 ocultar",
+        )
     };
     rows.push(row(Band::Plain, vec![span(1, hints, Tone::Dim)]));
     overlay::show(Panel {

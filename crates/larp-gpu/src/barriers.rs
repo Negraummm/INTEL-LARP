@@ -1814,9 +1814,13 @@ fn exposure_flushes(asked: Option<bool>, intel_windows: bool, hash: &str) -> boo
 }
 
 fn exposure_flush(list: &HostList, hash: &str) {
-    if !exposure_flushes(exposure_wait_asked(), crate::host::is_intel(), hash) {
+    if !exposure_flushes(exposure_wait_asked(), crate::host::is_intel_vendor(), hash) {
         return;
     }
+    static LOGGED: std::sync::Once = std::sync::Once::new();
+    LOGGED.call_once(|| {
+        tracing::info!(hash, "exposure barrier: active on Intel adapter (EXPOSURE_FLUSH + EXPOSURE_WAIT)");
+    });
     #[cfg(feature = "diagnostics")]
     {
         list.note_op(|| format!("wait (ours, before an exposure dispatch): global {}", EXPOSURE_FLUSH.text()));

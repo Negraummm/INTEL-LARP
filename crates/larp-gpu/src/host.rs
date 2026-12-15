@@ -2338,6 +2338,7 @@ fn create(usage: HostUse) -> Result<Host, DeviceFailure> {
         // always reports AMD and is not the host's adapter.
         larp_shader::emit::set_host_nvidia(nvidia);
         larp_shader::emit::set_host_amd(amd);
+        larp_shader::emit::set_host_intel(intel_vendor);
         larp_shader::emit::set_host_rdna2(rdna2);
         let rx_9000 = larp_shader::emit::set_host_rx_9000(desc.VendorId, desc.DeviceId);
         if amd {
@@ -15165,6 +15166,7 @@ static IS_INTEL: AtomicBool = AtomicBool::new(false);
 static IS_INTEL_VENDOR: AtomicBool = AtomicBool::new(false);
 
 /// True when the selected host adapter is an Intel GPU on native Windows.
+#[allow(dead_code)]
 pub(crate) fn is_intel() -> bool {
     IS_INTEL.load(Ordering::Acquire)
 }

@@ -90,6 +90,8 @@ pub enum Target {
     PanelScale,
     /// Live override of the launcher rain fix. Default follows LARP_RAIN_FIX.
     RainFix,
+    /// F10 overlay menu language (0 = English, 1 = Portuguese Brazil).
+    Language,
 }
 
 impl Target {
@@ -118,6 +120,7 @@ impl Target {
             Target::DisplayMode => Some("borderless"),
             Target::Hdr => Some("off"),
             Target::RainFix => Some("launcher"),
+            Target::Language => Some("en"),
             Target::DrawScale | Target::CrowdDensity | Target::TrafficDensity | Target::PanelScale => Some("100%"),
         }
     }
@@ -148,7 +151,8 @@ impl Target {
             | Target::CrowdDensity
             | Target::TrafficDensity
             | Target::PanelScale
-            | Target::RainFix => false,
+            | Target::RainFix
+            | Target::Language => false,
         }
     }
 }
@@ -305,10 +309,10 @@ impl Setting {
 
 
     /// Whether the option is given at the launch alone, by its environment
-    /// variable: the output size, which the launcher passes through
-    /// `LARP_RESOLUTION` instead of writing into `settings.ini`.
+    /// variable. None is launch-only now: resolution is selectable in F10 and
+    /// saved in `settings.ini`, while `LARP_RESOLUTION` still wins when set.
     pub const fn at_launch(&self) -> bool {
-        matches!(self.target, Target::OutputSize { .. })
+        false
     }
 }
 
@@ -425,6 +429,16 @@ pub const SETTINGS: &[Setting] = &[
         ],
         when: When::Start("the title makes its window and back buffers at this size once, at start"),
         env: Some("LARP_RESOLUTION"),
+    },
+    Setting {
+        key: "language",
+        page: Page::Picture,
+        label: "Language",
+        about: "Language for this F10 menu: English (en) or Portuguese Brazil (pt-br). Takes effect immediately.",
+        target: Target::Language,
+        choices: &[c("en", 0.0), c("pt-br", 1.0)],
+        when: When::Now,
+        env: Some("LARP_LANGUAGE"),
     },
     Setting {
         key: "display_mode",
@@ -967,7 +981,7 @@ mod tests {
     #[test]
     fn ultrawide_preset_requests_the_any_resolution_patches_at_launch() {
         let def = SETTINGS.iter().find(|s| s.key == "resolution").unwrap();
-        assert!(def.at_launch());
+        assert!(!def.at_launch());
         assert_eq!(def.env, Some("LARP_RESOLUTION"));
         let (w, h) = output_choice(" 3440X1440 ").unwrap();
         assert_eq!((w, h), (3440, 1440));
