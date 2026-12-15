@@ -36,6 +36,31 @@ pub(super) fn value_text(raw: String) -> String {
     raw
 }
 
+pub(super) fn status_text(raw: String) -> String {
+    if !pt() || raw.is_empty() {
+        return raw;
+    }
+    if let Some(rest) = raw.strip_suffix(" answers.") {
+        return format!("{rest} ativo.");
+    }
+    if raw == "now: borderless fullscreen" {
+        return "ativo: tela cheia sem bordas".to_owned();
+    }
+    if raw == "now: windowed" {
+        return "ativo: modo janela".to_owned();
+    }
+    if let Some(rest) = raw.strip_prefix("Active: ") {
+        return format!("Ativo: {rest}");
+    }
+    if let Some(rest) = raw.strip_prefix("Paused ") {
+        return format!("Pausado {rest}");
+    }
+    if raw.starts_with("Rain Fix unavailable.") {
+        return "Correcao de chuva indisponivel nesta build.".to_owned();
+    }
+    raw
+}
+
 pub(super) fn when_desc(when: When, fallback: String) -> String {
     if !pt() {
         return fallback;

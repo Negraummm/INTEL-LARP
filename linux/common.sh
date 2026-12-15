@@ -2,7 +2,7 @@
 # Shared by run.sh and setup.sh. Adapted from XiRIseven's #204 and LarpCity.
 # shellcheck shell=bash
 
-die() { printf 'VODKA: %s\n' "$*" >&2; exit 1; }
+die() { printf 'ArcLight: %s\n' "$*" >&2; exit 1; }
 
 linux_path() {
     local path
@@ -114,7 +114,7 @@ find_proton() {
         linux_path "$experimental"
     elif [[ -n $best || -n $unversioned ]]; then
         candidate=${best:-$unversioned}
-        printf 'VODKA: Using %s. Prefer GE-Proton 11-16 or later, or Proton Experimental.\n' "${candidate##*/}" >&2
+        printf 'ArcLight: Using %s. Prefer GE-Proton 11-16 or later, or Proton Experimental.\n' "${candidate##*/}" >&2
         linux_path "$candidate"
     else
         die 'Install GE-Proton or Proton Experimental and set PROTONPATH to its directory.'

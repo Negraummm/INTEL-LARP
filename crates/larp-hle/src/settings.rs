@@ -1397,7 +1397,7 @@ mod tests {
             input(0, false);
         };
         let row = SETTINGS.iter()
-            .filter(|s| s.page == larp_game::settings::Page::Picture && !s.at_launch() && !s.ini_only())
+            .filter(|s| menu::page_of(s) == menu::PAGE_DISPLAY && !s.at_launch() && !s.ini_only())
             .position(|s| s.target == Target::PanelScale)
             .unwrap();
         press(TOGGLE);
@@ -1603,11 +1603,13 @@ mod tests {
         let contents = "[picture]\nray_reconstruction = off\n";
         let off = parse(def, "off").unwrap();
         let on = parse(def, "on").unwrap();
+        let mut menu = menu::Menu::default();
+        menu.page = menu::PAGE_UPSCALER;
         *state() = Some(State {
             path: path.clone(),
             file: file::File::parse(contents),
             opts: vec![Opt { def, wanted: off, running: off, queued: None, title: None, env: None }],
-            menu: menu::Menu::default(),
+            menu,
             manager: None,
             live: false,
             applied: false,

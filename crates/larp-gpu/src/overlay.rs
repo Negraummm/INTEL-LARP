@@ -45,6 +45,10 @@ pub enum Band {
     Plain,
     /// The panel's title row.
     Title,
+    /// Category tab strip below the title bar, with active tab highlight columns.
+    TabBar { active_start: u16, active_end: u16 },
+    /// Footer detail card row with elevated surface fill and subtle left accent border.
+    Card,
     /// The row the cursor is on.
     Selected,
     /// A menu row with an inline track between two grid columns. The mark
@@ -195,10 +199,11 @@ pub(crate) fn shown() -> bool {
 const CELL_W: u32 = 12;
 const GLYPH_H: u32 = 18;
 /// Rows' heights before scaling, and the panel's margin.
-const ROW_H: u32 = 26;
-const TITLE_H: u32 = 34;
-const RULE_H: u32 = 12;
-const MARGIN: u32 = 20;
+const ROW_H: u32 = 28;
+const TITLE_H: u32 = 38;
+const TABBAR_H: u32 = 32;
+const RULE_H: u32 = 10;
+const MARGIN: u32 = 22;
 
 /// How a panel is drawn: the scale of its pixels, and its spacing before
 /// scaling.
@@ -268,6 +273,23 @@ fn parse_hex_rgb(value: &str) -> Option<[u8; 3]> {
 }
 
 impl OverlayPalette {
+    /// Default ArcLight Intel Arc Sapphire & Electric Cyan Blue palette.
+    const ARCLIGHT: Self = Self {
+        bg: [0x06, 0x0c, 0x18],
+        bg_elevated: [0x0b, 0x18, 0x2e],
+        surface: [0x0f, 0x21, 0x3d],
+        surface_hover: [0x17, 0x33, 0x5c],
+        border: [0x1a, 0x36, 0x60],
+        border_strong: [0x24, 0x6c, 0xd8],
+        fg: [0xf0, 0xf6, 0xff],
+        fg_muted: [0x8c, 0xaa, 0xd2],
+        fg_subtle: [0x58, 0x76, 0xa0],
+        accent: [0x00, 0xb8, 0xff],
+        ok: [0x38, 0xe8, 0xa8],
+        warn: [0x70, 0xc2, 0xff],
+        danger: [0xff, 0x5c, 0x7a],
+    };
+
     const EMBER: Self = Self {
         bg: [0x0c, 0x0b, 0x0a],
         bg_elevated: [0x14, 0x12, 0x10],
@@ -366,6 +388,7 @@ impl OverlayPalette {
 
     fn from_preset(name: &str) -> Option<Self> {
         match name.trim().to_ascii_lowercase().as_str() {
+            "arclight" | "arc" | "intel" => Some(Self::ARCLIGHT),
             "ember" => Some(Self::EMBER),
             "obsidian" => Some(Self::OBSIDIAN),
             "paper" => Some(Self::PAPER),
@@ -377,7 +400,7 @@ impl OverlayPalette {
     }
 
     fn parse(spec: &str) -> Self {
-        let mut p = Self::EMBER;
+        let mut p = Self::ARCLIGHT;
         for part in spec.split(';').map(str::trim).filter(|s| !s.is_empty()) {
             if let Some((key, val)) = part.split_once('=') {
                 if key.eq_ignore_ascii_case("preset") {
@@ -411,11 +434,11 @@ impl OverlayPalette {
     }
 
     fn selected_band(&self) -> [u8; 3] {
-        blend(self.surface, self.accent, 0.20)
+        blend(self.surface, self.accent, 0.28)
     }
 
     fn text(&self) -> [u8; 3] {
-        blend(self.fg, self.fg_muted, 0.12)
+        blend(self.fg, self.fg_muted, 0.10)
     }
 }
 
@@ -426,7 +449,7 @@ fn palette() -> &'static OverlayPalette {
             .ok()
             .filter(|s| !s.trim().is_empty())
             .map(|s| OverlayPalette::parse(&s))
-            .unwrap_or(OverlayPalette::EMBER)
+            .unwrap_or(OverlayPalette::ARCLIGHT)
     })
 }
 
@@ -467,10 +490,11 @@ fn tone(t: Tone) -> [u8; 3] {
 fn row_height(band: &Band, look: &Look) -> u32 {
     match band {
         Band::Title => TITLE_H,
+        Band::TabBar { .. } => TABBAR_H,
         Band::Rule => RULE_H,
         Band::Bars(_) | Band::Head => 2 * look.row,
         Band::Meter { thick, .. } => u32::from(*thick) + 3,
-        Band::Plain | Band::Selected | Band::Slider { .. } => look.row,
+        Band::Plain | Band::Card | Band::Selected | Band::Slider { .. } => look.row,
     }
 }
 
@@ -549,6 +573,16 @@ fn raster(panel: &Panel, look: Look) -> Picture {
     let (width, height) = (px(w).max(1), px(h).max(1));
     let one = px(1).max(1);
     let mut pixels = vec![p.bg; (width * height) as usize];
+    // Subtle top-to-bottom depth gradient for a sleek dark-sapphire glass feel.
+    let bg_bottom = blend(p.bg, [0x02, 0x05, 0x0c], 0.35);
+    if height > 1 {
+        for y in 0..height {
+            let t = y as f32 / (height - 1) as f32;
+            let c = blend(p.bg, bg_bottom, t);
+            let row = (y * width) as usize;
+            pixels[row..row + width as usize].fill(c);
+        }
+    }
     let mut fill = |x0: u32, y0: u32, x1: u32, y1: u32, colour: [u8; 3]| {
         let (x0, x1) = (x0.min(width), x1.min(width));
         for y in y0..y1.min(height) {
@@ -563,6 +597,14 @@ fn raster(panel: &Panel, look: Look) -> Picture {
         fill(0, height - one, width, height, p.border_strong);
         fill(0, 0, one, height, p.border_strong);
         fill(width - one, 0, width, height, p.border_strong);
+        // Subtle inner rim for crisp framing.
+        let rim = blend(p.border, p.bg, 0.35);
+        let two = one * 2;
+        if width > two * 2 && height > two * 2 {
+            fill(one, height - two, width - one, height - one, rim);
+            fill(one, one, two, height - one, rim);
+            fill(width - two, one, width - one, height - one, rim);
+        }
     }
     let mut y = top(panel, &look);
     // Text, drawn once the bands are down: column, top before scaling, the
@@ -573,14 +615,52 @@ fn raster(panel: &Panel, look: Look) -> Picture {
         let (y0, y1) = (px(y), px(y + rh));
         match &row.band {
             Band::Title => {
-                fill(one, y0, width - one, y1, p.bg_elevated);
+                // Soft vertical header gradient.
+                let title_top = blend(p.bg_elevated, p.accent, 0.08);
+                let title_bot = p.bg_elevated;
+                let span_h = y1.saturating_sub(y0).max(1);
+                for py in y0..y1.min(height) {
+                    let t = (py - y0) as f32 / span_h as f32;
+                    fill(one, py, width - one, py + 1, blend(title_top, title_bot, t));
+                }
                 fill(one, y1.saturating_sub(one), width - one, y1, p.border);
+            }
+            Band::TabBar { active_start, active_end } => {
+                let tab_bg = blend(p.bg, p.bg_elevated, 0.65);
+                fill(one, y0, width - one, y1, tab_bg);
+                fill(one, y1.saturating_sub(one), width - one, y1, p.border);
+                if active_end > active_start {
+                    let pad = px(6);
+                    let ax0 = px(look.margin + u32::from(*active_start) * CELL_W).saturating_sub(pad);
+                    let ax1 = (px(look.margin + u32::from(*active_end) * CELL_W) + pad).min(width - one);
+                    let pill_bg = blend(p.surface, p.accent, 0.22);
+                    let pill_top = y0 + px(3);
+                    let pill_bot = y1.saturating_sub(one);
+                    fill(ax0, pill_top, ax1, pill_bot, pill_bg);
+                    let pill_rim = blend(p.border_strong, p.accent, 0.30);
+                    fill(ax0, pill_top, ax1, pill_top + one, pill_rim);
+                    fill(ax0, pill_top, ax0 + one, pill_bot, pill_rim);
+                    fill(ax1.saturating_sub(one), pill_top, ax1, pill_bot, pill_rim);
+                    let under = px(2).max(1);
+                    fill(ax0, pill_bot.saturating_sub(under), ax1, pill_bot, p.accent);
+                }
+            }
+            Band::Card => {
+                let left = px(look.margin / 2);
+                let right = width.saturating_sub(left);
+                let card_bg = blend(p.bg, p.surface, 0.65);
+                fill(left, y0, right, y1, card_bg);
+                fill(left, y0, left + px(2).max(1), y1, p.border_strong);
             }
             Band::Selected | Band::Slider { selected: true, .. } => {
                 let left = px(look.margin / 2);
                 let right = width.saturating_sub(left);
-                fill(left, y0, right, y1, p.selected_band());
-                fill(left, y0, left + px(3).max(1), y1, p.accent);
+                let sel_bg = p.selected_band();
+                let sel_edge = blend(p.border_strong, p.accent, 0.35);
+                fill(left, y0, right, y1, sel_bg);
+                fill(left, y0, right, y0 + one, sel_edge);
+                fill(left, y1.saturating_sub(one), right, y1, sel_edge);
+                fill(left, y0, left + px(4).max(1), y1, p.accent);
             }
             Band::Rule => {
                 let line = px(y + rh / 2);
@@ -648,8 +728,19 @@ fn raster(panel: &Panel, look: Look) -> Picture {
         y += rh;
     }
     if look.border {
-        let stripe = px(2).max(1);
-        fill(one, one, width.saturating_sub(one), (one + stripe).min(height), p.accent);
+        // Horizontal electric Intel-Arc gradient stripe along the top edge.
+        let stripe = px(3).max(1);
+        let edge_blue = blend(p.border_strong, p.accent, 0.25);
+        let core_cyan = blend(p.accent, p.fg, 0.28);
+        let inner_w = width.saturating_sub(one * 2).max(1);
+        for sy in one..(one + stripe).min(height) {
+            let row_off = (sy * width) as usize;
+            for sx in one..width.saturating_sub(one) {
+                let u = (sx - one) as f32 / inner_w as f32;
+                let peak = 1.0 - (2.0 * u - 1.0).abs();
+                pixels[row_off + sx as usize] = blend(edge_blue, core_cyan, peak);
+            }
+        }
     }
     for (column, top, big, text, colour) in texts {
         for (i, c) in text.chars().enumerate() {
@@ -1148,10 +1239,12 @@ mod theme_tests {
 
     #[test]
     fn overlay_palette_parses_presets_and_token_overrides() {
+        assert_eq!(OverlayPalette::parse("arclight"), OverlayPalette::ARCLIGHT);
+        assert_eq!(OverlayPalette::parse("intel"), OverlayPalette::ARCLIGHT);
         assert_eq!(OverlayPalette::parse("ember"), OverlayPalette::EMBER);
         assert_eq!(OverlayPalette::parse("paper"), OverlayPalette::PAPER);
         assert_eq!(OverlayPalette::parse("ink"), OverlayPalette::INK);
-        assert_eq!(OverlayPalette::parse("unknown"), OverlayPalette::EMBER);
+        assert_eq!(OverlayPalette::parse("unknown"), OverlayPalette::ARCLIGHT);
 
         let custom = OverlayPalette::parse("obsidian;accent=#ff5500;bg=#101010;ok=#00ff88");
         assert_eq!(custom.bg, [0x10, 0x10, 0x10]);

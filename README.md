@@ -1,8 +1,8 @@
-# INTEL-LARP (`vodka.exe` — Intel Arc Edition for Linux & Windows)
+# ArcLight — Intel Arc Edition for Linux & Windows
 
 [![License: GPL-3.0-or-later](https://img.shields.io/badge/license-GPL--3.0--or--later-blue.svg)](LICENSE)
 
-**INTEL-LARP** is an Intel Arc–optimized build based on **[VODKA v0.7.5](https://github.com/skuza-oss/vodka)** (`GPL-3.0-or-later`), combining VODKA's GPU/CPU/shader overhaul with dedicated **Intel Arc (Battlemage / Xe2)** fixes and Linux (**Mesa ANV / vkd3d-proton**) runtime integration — while preserving **1:1 Xbox Series S / Series X console visual fidelity**.
+**ArcLight** is an Intel Arc–optimized compatibility layer for Linux (**Mesa ANV / vkd3d-proton**) and Windows, featuring a dedicated Intel-Blue F10 Control Center (`Tela`, `Upscaler`, `Frame Gen`, `Graficos`, `Avancado`, `Controles`), native **XeSS 2.x / XeFG / XeLL**, auto-exposure fixes for Battlemage (Xe2), and **1:1 Xbox Series S / Series X console visual fidelity**.
 
 **This repository contains no game files, code, or assets.** You must provide your own copy of the game.
 

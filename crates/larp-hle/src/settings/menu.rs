@@ -50,20 +50,56 @@ const REPEAT_EVERY: Duration = Duration::from_millis(90);
 /// Bound the wait for neutral input after closing (#1078, @oVolkra's #1118).
 const SWALLOW_MAX: Duration = Duration::from_secs(2);
 
-const COLUMNS: u16 = 76;
-/// Options shown at once; the list scrolls past them.
-const VISIBLE: usize = 14;
-const LABEL_AT: u16 = 2;
-const VALUE_AT: u16 = 34;
-const WHEN_AT: u16 = 60;
+/// Grid width of the ArcLight F10 panel in characters.
+const COLUMNS: u16 = 82;
+/// Option rows shown at once per category; the list scrolls past them.
+const VISIBLE: usize = 13;
+const LABEL_AT: u16 = 3;
+const VALUE_AT: u16 = 36;
+const WHEN_AT: u16 = 64;
 /// Rows of the selected option's description.
 const ABOUT_ROWS: usize = 2;
 /// Rows of when its change takes effect.
-const EFFECT_ROWS: usize = 2;
+const EFFECT_ROWS: usize = 1;
 
-const PAGES: [Page; 2] = [Page::Picture, Page::Untested];
-const CONTROLS_PAGE: usize = 2;
-const PAGE_COUNT: usize = 3;
+pub(super) const PAGE_DISPLAY: usize = 0;
+pub(super) const PAGE_UPSCALER: usize = 1;
+pub(super) const PAGE_FRAMEGEN: usize = 2;
+pub(super) const PAGE_GRAPHICS: usize = 3;
+pub(super) const PAGE_ADVANCED: usize = 4;
+const CONTROLS_PAGE: usize = 5;
+const PAGE_COUNT: usize = 6;
+
+pub(super) fn page_of(def: &larp_game::settings::Setting) -> usize {
+    if def.page == Page::Untested {
+        return PAGE_ADVANCED;
+    }
+    match def.key {
+        "resolution"
+        | "language"
+        | "display_mode"
+        | "hdr"
+        | "frame_rate"
+        | "sync_interval"
+        | "gamma"
+        | "panel_scale" => PAGE_DISPLAY,
+        "upscaler"
+        | "upscaler_mode"
+        | "upscaler_sharpening"
+        | "upscaler_sharpener"
+        | "scaling_mode"
+        | "taa"
+        | "ray_reconstruction"
+        | "neural_rendering"
+        | "neural_rendering_scale" => PAGE_UPSCALER,
+        "frame_generation"
+        | "frame_generator"
+        | "reflex"
+        | "frame_warp"
+        | "frame_warp_reach" => PAGE_FRAMEGEN,
+        _ => PAGE_GRAPHICS,
+    }
+}
 
 const AIM_SENS_STEPS: &[f32] = &[
     0.0004, 0.0006, 0.0008, 0.0010, 0.0012, 0.0015, 0.0018, 0.0022, 0.0026, 0.0030, 0.0040, 0.0050,
@@ -142,7 +178,7 @@ struct CloseHold {
 #[derive(Default)]
 pub(super) struct Menu {
     open: bool,
-    page: usize,
+    pub(super) page: usize,
     /// Per page: the option the cursor is on and the first one shown.
     cursor: [usize; PAGE_COUNT],
     top: [usize; PAGE_COUNT],
@@ -163,11 +199,10 @@ pub(super) struct Menu {
     note: Option<String>,
 }
 
-/// The options of settings page `page`, by index into the state's: not one given
-/// at the launch alone.
-fn on_page(s: &State, page: usize) -> Vec<usize> {
+/// The options belonging to category tab `page`, by index into the state's options.
+pub(super) fn on_page(s: &State, page: usize) -> Vec<usize> {
     (0..s.opts.len())
-        .filter(|&i| s.opts[i].def.page == PAGES[page] && !s.opts[i].def.at_launch() && !s.opts[i].def.ini_only())
+        .filter(|&i| page_of(s.opts[i].def) == page && !s.opts[i].def.at_launch() && !s.opts[i].def.ini_only())
         .collect()
 }
 
@@ -753,26 +788,46 @@ fn when_text(when: When) -> (&'static str, Tone) {
     }
 }
 
-fn title_bar(page: usize) -> Row {
-    let mut title = vec![span(1, i18n::tr("Settings", "Configuracoes"), Tone::Heading)];
-    let tabs = if i18n::pt() {
-        ["Imagem", "Avancado", "Controles"]
+fn title_bar(at: usize, total: usize) -> Row {
+    let counter = if total > 0 {
+        format!("{}/{}", at + 1, total)
     } else {
-        ["Picture", "Untested", "Controls"]
+        String::new()
     };
-    let mut column = 42;
+    row(
+        Band::Title,
+        vec![
+            span(2, "ArcLight", Tone::Value),
+            span(12, "| Intel Arc Control", Tone::Dim),
+            span(COLUMNS.saturating_sub(14), counter, Tone::Dim),
+            span(COLUMNS.saturating_sub(5), "F10", Tone::Value),
+        ],
+    )
+}
+
+fn tab_bar(page: usize) -> Row {
+    let tabs = if i18n::pt() {
+        ["Tela", "Upscaler", "Frame Gen", "Graficos", "Avancado", "Controles"]
+    } else {
+        ["Display", "Upscaler", "Frame Gen", "Graphics", "Advanced", "Controls"]
+    };
+    let mut spans = Vec::with_capacity(tabs.len());
+    let mut col: u16 = 3;
+    let mut active_start: u16 = 0;
+    let mut active_end: u16 = 0;
     for (i, name) in tabs.iter().enumerate() {
-        let tone = if i == page { Tone::Value } else { Tone::Dim };
-        let text = if i == page {
-            format!("[{name}]")
+        let len = name.len() as u16;
+        let tone = if i == page {
+            active_start = col;
+            active_end = col + len;
+            Tone::Heading
         } else {
-            format!(" {name} ")
+            Tone::Dim
         };
-        let width = text.len() as u16 + 1;
-        title.push(span(column, text, tone));
-        column += width;
+        spans.push(span(col, *name, tone));
+        col += len + 4;
     }
-    row(Band::Title, title)
+    row(Band::TabBar { active_start, active_end }, spans)
 }
 
 fn control_row_view(r: ControlRow) -> (&'static str, String, &'static str, &'static str) {
@@ -910,20 +965,18 @@ fn show_controls(s: &State) {
     let at = s.menu.cursor[CONTROLS_PAGE].min(list.len().saturating_sub(1));
     let top = s.menu.top[CONTROLS_PAGE];
     let mut rows = Vec::new();
-    rows.push(title_bar(CONTROLS_PAGE));
+    rows.push(title_bar(at, list.len()));
+    rows.push(tab_bar(CONTROLS_PAGE));
     rows.push(row(
         Band::Plain,
-        vec![
-            span(
-                1,
-                i18n::tr(
-                    "Live Mouse & Keyboard (set in-game Controls preset to Classic).",
-                    "Mouse e Teclado ao vivo (use o preset Classico no jogo).",
-                ),
-                Tone::Dim,
+        vec![span(
+            2,
+            i18n::tr(
+                "Live Mouse & Keyboard (set in-game Controls preset to Classic).",
+                "Mouse e Teclado ao vivo (use o preset Classico no jogo).",
             ),
-            span(WHEN_AT + 6, format!("{}/{}", at + 1, list.len()), Tone::Dim),
-        ],
+            Tone::Dim,
+        )],
     ));
     rows.push(rule());
 
@@ -956,10 +1009,10 @@ fn show_controls(s: &State) {
 
     rows.push(rule());
     let about_text = list.get(at).map_or("", |&item| control_row_view(item).3);
-    let mut about = wrap(about_text, (COLUMNS - 2) as usize);
+    let mut about = wrap(about_text, (COLUMNS - 4) as usize);
     about.resize(ABOUT_ROWS, String::new());
     for line in about.into_iter().take(ABOUT_ROWS) {
-        rows.push(row(Band::Plain, vec![span(1, line, Tone::Text)]));
+        rows.push(row(Band::Card, vec![span(2, line, Tone::Text)]));
     }
 
     let effect_text = if s.menu.rebind.is_some() {
@@ -981,12 +1034,12 @@ fn show_controls(s: &State) {
         )
         .to_owned()
     };
-    let mut effect = wrap(&effect_text, (COLUMNS - 2) as usize);
+    let mut effect = wrap(&effect_text, (COLUMNS - 4) as usize);
     effect.resize(EFFECT_ROWS, String::new());
     for line in effect.into_iter().take(EFFECT_ROWS) {
         rows.push(row(
-            Band::Plain,
-            vec![span(1, line, if s.menu.rebind.is_some() { Tone::Later } else { Tone::Now })],
+            Band::Card,
+            vec![span(2, line, if s.menu.rebind.is_some() { Tone::Later } else { Tone::Now })],
         ));
     }
 
@@ -1004,7 +1057,7 @@ fn show_controls(s: &State) {
         )
         .to_owned(),
     });
-    let max_status = (COLUMNS - 2) as usize;
+    let max_status = (COLUMNS - 4) as usize;
     let status = if status.chars().count() > max_status {
         let tail: String = status
             .chars()
@@ -1018,7 +1071,7 @@ fn show_controls(s: &State) {
     } else {
         status
     };
-    rows.push(row(Band::Plain, vec![span(1, status, Tone::Later)]));
+    rows.push(row(Band::Card, vec![span(2, status, Tone::Later)]));
     rows.push(rule());
     let hints = if s.menu.rebind.is_some() {
         i18n::tr(
@@ -1032,11 +1085,11 @@ fn show_controls(s: &State) {
         )
     } else {
         i18n::tr(
-            "Up/Down move  Left/Right tab  Enter edit/rebind  Esc close  F10 hide",
-            "Cima/Baixo mover  Esq/Dir aba  Enter editar  Esc fechar  F10 ocultar",
+            "Up/Down move   Left/Right category   Enter edit/rebind   Esc close   F10 hide",
+            "Cima/Baixo mover   Esq/Dir categoria   Enter editar   Esc fechar   F10 ocultar",
         )
     };
-    rows.push(row(Band::Plain, vec![span(1, hints, Tone::Dim)]));
+    rows.push(row(Band::Plain, vec![span(2, hints, Tone::Dim)]));
     overlay::show(Panel { columns: COLUMNS, rows });
 }
 
@@ -1052,21 +1105,31 @@ fn show(s: &mut State) {
     let at = s.menu.cursor[page].min(list.len().saturating_sub(1));
     let top = s.menu.top[page];
     let mut rows = Vec::new();
-    rows.push(title_bar(page));
-    let about_page = match PAGES[page] {
-        Page::Picture => i18n::tr("Read in the title's code.", "Opcoes principais de imagem e desempenho."),
-        Page::Untested => i18n::tr(
-            "Read by the title; their effect on this host is not known.",
-            "Opcoes avancadas do jogo (alterar pode afetar fidelidade 1:1).",
+    rows.push(title_bar(at, list.len()));
+    rows.push(tab_bar(page));
+    let about_page = match page {
+        PAGE_DISPLAY => i18n::tr(
+            "Resolution, language, display mode, HDR10, FPS cap and overlay scale.",
+            "Resolucao, idioma, modo de janela, HDR10, limite de FPS e overlay F9.",
+        ),
+        PAGE_UPSCALER => i18n::tr(
+            "Intel XeSS, FSR, sharpening, render scale and anti-aliasing.",
+            "Intel XeSS, FSR, nitidez, escala de renderizacao e reconstrucao.",
+        ),
+        PAGE_FRAMEGEN => i18n::tr(
+            "Frame generation (XeFG / FSR) and low-latency controls.",
+            "Geracao de quadros (XeFG / FSR) e controle de latencia.",
+        ),
+        PAGE_GRAPHICS => i18n::tr(
+            "Textures, camera, draw distance, crowd/traffic density and effects.",
+            "Texturas, camera, distancia de desenho, densidade e efeitos visuais.",
+        ),
+        _ => i18n::tr(
+            "Advanced console settings (changing these may alter 1:1 visual fidelity).",
+            "Opcoes avancadas do console (alterar pode afetar a fidelidade 1:1).",
         ),
     };
-    rows.push(row(
-        Band::Plain,
-        vec![
-            span(1, about_page, Tone::Dim),
-            span(WHEN_AT + 6, format!("{}/{}", at + 1, list.len()), Tone::Dim),
-        ],
-    ));
+    rows.push(row(Band::Plain, vec![span(2, about_page, Tone::Dim)]));
     rows.push(rule());
     for slot in 0..VISIBLE {
         let Some(&o) = list.get(top + slot) else {
@@ -1117,11 +1180,11 @@ fn show(s: &mut State) {
     rows.push(rule());
     let selected = list.get(at).map(|&o| &s.opts[o]);
     let mut about = selected.map_or_else(Vec::new, |o| {
-        wrap(i18n::about(o.def.key, o.def.about), (COLUMNS - 2) as usize)
+        wrap(i18n::about(o.def.key, o.def.about), (COLUMNS - 4) as usize)
     });
     about.resize(ABOUT_ROWS, String::new());
     for line in about.into_iter().take(ABOUT_ROWS) {
-        rows.push(row(Band::Plain, vec![span(1, line, Tone::Text)]));
+        rows.push(row(Band::Card, vec![span(2, line, Tone::Text)]));
     }
     let (effect, effect_tone, state_line) = match selected {
         Some(o) => match (&o.env, o.def.env) {
@@ -1133,7 +1196,7 @@ fn show(s: &mut State) {
                 },
                 Tone::Fixed,
                 if o.def.target == Target::UpscalerScale {
-                    super::ours_status(o.def.target)
+                    i18n::status_text(super::ours_status(o.def.target))
                 } else {
                     String::new()
                 },
@@ -1152,26 +1215,26 @@ fn show(s: &mut State) {
                         format!("This run: {}.", o.text(o.running))
                     }
                 } else {
-                    super::ours_status(o.def.target)
+                    i18n::status_text(super::ours_status(o.def.target))
                 };
                 (i18n::when_desc(when, file::when(when)), tone, running)
             }
         },
         None => (String::new(), Tone::Dim, String::new()),
     };
-    let mut effect = wrap(&effect, (COLUMNS - 2) as usize);
+    let mut effect = wrap(&effect, (COLUMNS - 4) as usize);
     effect.resize(EFFECT_ROWS, String::new());
     for line in effect.into_iter().take(EFFECT_ROWS) {
-        rows.push(row(Band::Plain, vec![span(1, line, effect_tone)]));
+        rows.push(row(Band::Card, vec![span(2, line, effect_tone)]));
     }
     let line = s.menu.note.clone().unwrap_or(state_line);
-    rows.push(row(Band::Plain, vec![span(1, line, Tone::Later)]));
+    rows.push(row(Band::Card, vec![span(2, line, Tone::Later)]));
     if s.menu.note.is_none() && s.manager.is_none() && selected.is_some_and(|o| o.def.target.in_block()) {
         let last = rows.len() - 1;
         rows[last] = row(
-            Band::Plain,
+            Band::Card,
             vec![span(
-                1,
+                2,
                 i18n::tr(
                     "No hooks for this build: the title's settings are not changed.",
                     "Sem hooks para esta build: configuracoes do jogo inalteradas.",
@@ -1193,11 +1256,11 @@ fn show(s: &mut State) {
         )
     } else {
         i18n::tr(
-            "Up/Down move   Left/Right page   A/Enter change   B/Esc close   F10 hide",
-            "Cima/Baixo mover  Esq/Dir aba  A/Enter alterar  B/Esc fechar  F10 ocultar",
+            "Up/Down move   Left/Right category   A/Enter change   B/Esc close   F10 hide",
+            "Cima/Baixo mover   Esq/Dir categoria   Enter alterar   Esc fechar   F10 ocultar",
         )
     };
-    rows.push(row(Band::Plain, vec![span(1, hints, Tone::Dim)]));
+    rows.push(row(Band::Plain, vec![span(2, hints, Tone::Dim)]));
     overlay::show(Panel {
         columns: COLUMNS,
         rows,
@@ -1346,7 +1409,7 @@ mod tests {
         // Redraw an in-memory settings row without loading live bindings.
         s.opts = crate::settings::options(&s.path, &s.file);
         s.opts.retain(|o| o.def.key == "reflection_quality");
-        s.menu.page = 1;
+        s.menu.page = PAGE_ADVANCED;
         s.menu.edit = Some(0);
         assert!(poll_back(&mut s, PAD_BACK));
         assert!(s.menu.open && s.menu.edit.is_none());
@@ -1565,12 +1628,12 @@ mod tests {
                 let mut guard = state();
                 let s = guard.as_mut().unwrap();
                 s.live = true;
-                s.menu.page = 1;
-                let rows = on_page(s, 1);
+                s.menu.page = PAGE_ADVANCED;
+                let rows = on_page(s, PAGE_ADVANCED);
                 let row = rows.iter()
                     .position(|&i| s.opts[i].def.key == "reflection_quality")
                     .unwrap();
-                s.menu.cursor[1] = row;
+                s.menu.cursor[PAGE_ADVANCED] = row;
                 act_on(s, CONFIRM);
                 for &action in actions {
                     act_on(s, action);
@@ -1614,7 +1677,7 @@ mod tests {
         s.file = file::File::parse(contents);
         s.opts = crate::settings::options(&s.path, &s.file);
         let i = s.opts.iter().position(|o| o.def.target == Target::RainFix).unwrap();
-        assert!(on_page(&s, 0).contains(&i));
+        assert!(on_page(&s, PAGE_GRAPHICS).contains(&i));
         assert_eq!(s.opts[i].when(false), When::Now);
         assert_eq!(s.opts[i].written(), None);
         for (pick, expected) in [(Some(1), Some(true)), (Some(0), Some(false)), (None, None)] {
@@ -1644,7 +1707,7 @@ mod tests {
         let scale = find(Target::NeuralRenderingScale);
         for index in [on, scale] {
             let opt = &s.opts[index];
-            assert!(on_page(&s, 0).contains(&index));
+            assert!(on_page(&s, PAGE_UPSCALER).contains(&index));
             assert!(wrap(opt.def.about, (COLUMNS - 2) as usize).len() <= ABOUT_ROWS);
             assert!(opt.def.label.chars().count() < usize::from(VALUE_AT - LABEL_AT));
             assert_eq!(opt.when(false), When::Now);

@@ -33,7 +33,7 @@ pub(super) fn row(opt: &Opt, selected: bool, edit: Option<usize>) -> Row {
                 super::i18n::label(opt.def.key, opt.def.label),
                 if selected { Tone::Heading } else { Tone::Text },
             ),
-            span(19, super::i18n::value_text(opt.text(value)), Tone::Value),
+            span(20, super::i18n::value_text(opt.text(value)), Tone::Value),
             span(
                 WHEN_AT,
                 super::i18n::tr(RESET, "[Reset]"),
@@ -215,6 +215,7 @@ mod tests {
             }],
             menu: Menu {
                 open: true,
+                page: crate::settings::menu::PAGE_GRAPHICS,
                 ..Menu::default()
             },
             manager: None,
