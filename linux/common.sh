@@ -37,6 +37,9 @@ layout() {
     if [[ -f $root/vodka.exe ]]; then
         bin=$root
         shaders=$root/shader-replace
+    elif [[ -f $root/bin/vodka.exe ]]; then
+        bin=$root/bin
+        shaders=$root/bin/shader-replace
     else
         target=${CARGO_TARGET_DIR:-target}
         [[ $target == /* ]] || target=$root/$target
@@ -140,13 +143,47 @@ check_wine_dll() {
     fi
 }
 
+# True when a PCI display adapter with Intel vendor ID 0x8086 is present.
+has_intel_gpu() {
+    local dev vendor class
+    for dev in /sys/bus/pci/devices/*; do
+        [[ -r $dev/vendor && -r $dev/class ]] || continue
+        read -r vendor < "$dev/vendor" || continue
+        read -r class < "$dev/class" || continue
+        if [[ $vendor == 0x8086 && $class == 0x03* ]]; then
+            return 0
+        fi
+    done
+    return 1
+}
+
+# Ensure Wine reports Windows 11 so XeFG and FidelityFX FG initialize cleanly.
+ensure_wine_win11() {
+    local reg
+    for reg in "$WINEPREFIX/pfx/user.reg" "$WINEPREFIX/user.reg"; do
+        [[ -f $reg && -w $reg ]] || continue
+        if grep -q '^"Version"="win11"' "$reg" 2>/dev/null; then
+            return 0
+        fi
+        if grep -q '^\[Software\\\\Wine\]' "$reg" 2>/dev/null; then
+            sed -i '/^\[Software\\\\Wine\]/a "Version"="win11"' "$reg"
+        else
+            printf '\n[Software\\\\Wine]\n"Version"="win11"\n' >> "$reg"
+        fi
+    done
+}
+
 runner_paths() {
-    local base
+    local base default_data
     [[ ${HOME:-} == /* ]] || die 'Set HOME to an absolute Linux path.'
     [[ ${XDG_DATA_HOME:-} == /* ]] || XDG_DATA_HOME=$HOME/.local/share
     [[ ${XDG_CACHE_HOME:-} == /* ]] || XDG_CACHE_HOME=$HOME/.cache
     base=$XDG_DATA_HOME/vodka
-    data=$(state_path "${LARP_LINUX_DATA:-${LARP_DATA_DIR:-$base/data}}")
+    default_data=$base/data
+    if [[ ! -d $default_data/7952987A && -d $XDG_DATA_HOME/larp/data/7952987A ]]; then
+        default_data=$XDG_DATA_HOME/larp/data
+    fi
+    data=$(state_path "${LARP_LINUX_DATA:-${LARP_DATA_DIR:-$default_data}}")
     cache=$(state_path "${LARP_LINUX_CACHE:-${LARP_CACHE_DIR:-${XDG_CACHE_HOME:-$HOME/.cache}/vodka}}")
     runner=${VODKA_RUNNER:-proton}
     WINEPREFIX=$(state_path "${WINEPREFIX:-$base/$runner}")

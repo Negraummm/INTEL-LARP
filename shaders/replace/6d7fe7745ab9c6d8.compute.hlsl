@@ -171,7 +171,9 @@ void rt_count(uint i, bool lanes)
     if (WaveIsFirstLane() && n != 0u)
     {
         uint was;
+#ifdef LARP_DIAGNOSTICS
         rt_counts.InterlockedAdd(RT_COUNTS_AT + 4u * i, n, was);
+#endif
     }
 #endif
 }

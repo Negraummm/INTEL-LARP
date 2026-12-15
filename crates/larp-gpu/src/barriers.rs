@@ -1776,6 +1776,69 @@ fn transition_runs(textures: &[Texture], enabled: bool) -> std::borrow::Cow<'_, 
     Cow::Owned(runs)
 }
 
+/// The title's compute program that clears the auto-exposure histograms.
+#[cfg(test)]
+pub(crate) const EXPOSURE_CLEARS: &str = "d511f57ab09c0a90";
+/// The title's compute program that sums the auto-exposure histograms.
+pub(crate) const EXPOSURE_SUMS: &str = "214cae4f6e1ef745";
+/// The title's compute program that meters the exposure from the histograms' sums.
+pub(crate) const EXPOSURE_METERS: &str = "e622b718b6d9b057";
+
+/// Compute-to-compute UAV barrier before [`EXPOSURE_SUMS`] on Intel adapters
+/// (prevents overlap with [`EXPOSURE_CLEARS`] that causes white frames on Mesa ANV and Windows Intel).
+pub(crate) const EXPOSURE_WAIT: Global = Global {
+    sync: [SYNC_COMPUTE_SHADING, SYNC_COMPUTE_SHADING],
+    access: [ACCESS_UNORDERED_ACCESS, ACCESS_UNORDERED_ACCESS],
+};
+
+/// Wider barrier before [`EXPOSURE_SUMS`] and [`EXPOSURE_METERS`] on native Windows Intel adapters.
+pub(crate) const EXPOSURE_FLUSH: Global =
+    Global { sync: [SYNC_ALL, SYNC_COMPUTE_SHADING], access: [ACCESS_COMMON, ACCESS_COMMON] };
+
+fn exposure_wait_asked() -> Option<bool> {
+    static ASKED: std::sync::OnceLock<Option<bool>> = std::sync::OnceLock::new();
+    *ASKED.get_or_init(|| match std::env::var("LARP_EXPOSURE_WAIT").ok().as_deref().map(str::trim) {
+        Some("1" | "true" | "on") => Some(true),
+        Some("0" | "false" | "off") => Some(false),
+        _ => None,
+    })
+}
+
+fn exposure_waits(asked: Option<bool>, intel_vendor: bool, hash: &str) -> bool {
+    asked.unwrap_or(intel_vendor) && hash.eq_ignore_ascii_case(EXPOSURE_SUMS)
+}
+
+fn exposure_flushes(asked: Option<bool>, intel_windows: bool, hash: &str) -> bool {
+    asked.unwrap_or(intel_windows)
+        && (hash.eq_ignore_ascii_case(EXPOSURE_SUMS) || hash.eq_ignore_ascii_case(EXPOSURE_METERS))
+}
+
+fn exposure_flush(list: &HostList, hash: &str) {
+    if !exposure_flushes(exposure_wait_asked(), crate::host::is_intel(), hash) {
+        return;
+    }
+    #[cfg(feature = "diagnostics")]
+    {
+        list.note_op(|| format!("wait (ours, before an exposure dispatch): global {}", EXPOSURE_FLUSH.text()));
+        other_barrier(list);
+    }
+    record(&list.list7, &[EXPOSURE_FLUSH], &[]);
+}
+
+/// Records the Intel auto-exposure histogram barrier ahead of `hash` when required.
+pub(crate) fn exposure_wait(list: &HostList, hash: &str) {
+    exposure_flush(list, hash);
+    if !exposure_waits(exposure_wait_asked(), crate::host::is_intel_vendor(), hash) {
+        return;
+    }
+    #[cfg(feature = "diagnostics")]
+    {
+        list.note_op(|| format!("wait (ours, before the exposure histograms' sums): global {}", EXPOSURE_WAIT.text()));
+        other_barrier(list);
+    }
+    record(&list.list7, &[EXPOSURE_WAIT], &[]);
+}
+
 /// Only compact the ranges of identical finalized tuples. The original
 /// per-entry layouts and write intent have already been published by Read.
 fn record(list7: &ID3D12GraphicsCommandList7, globals: &[Global], textures: &[Texture]) {
@@ -3419,6 +3482,50 @@ mod copy_source_layout_tests {
             let (after, n) = card_copy_barriers_after(compute, None, dst);
             assert_eq!(n, 1);
             assert_eq!(after[0].resource, dst);
+        }
+    }
+
+    #[test]
+    fn exposure_wait_is_for_one_program_on_intel_adapters() {
+        assert!(exposure_waits(None, true, EXPOSURE_SUMS));
+        assert!(exposure_waits(None, true, "214CAE4F6E1EF745"));
+        assert!(!exposure_waits(None, false, EXPOSURE_SUMS));
+        assert!(exposure_waits(Some(true), false, EXPOSURE_SUMS));
+        assert!(!exposure_waits(Some(false), true, EXPOSURE_SUMS));
+        for hash in [EXPOSURE_CLEARS, EXPOSURE_METERS, "6318f669e4f17d65", ""] {
+            for asked in [None, Some(true), Some(false)] {
+                for intel in [false, true] {
+                    assert!(!exposure_waits(asked, intel, hash), "{hash:?} {asked:?} intel={intel}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn exposure_wait_is_a_compute_unordered_access_barrier() {
+        assert_eq!(EXPOSURE_WAIT.sync, [SYNC_COMPUTE_SHADING; 2]);
+        assert_eq!(EXPOSURE_WAIT.access, [ACCESS_UNORDERED_ACCESS; 2]);
+        assert!(EXPOSURE_WAIT.global_takes());
+        assert!(EXPOSURE_WAIT.known());
+        assert!(!EXPOSURE_WAIT.orders_indirect());
+        assert_ne!(EXPOSURE_WAIT, FULL);
+    }
+
+    #[test]
+    fn the_exposure_flush_is_for_the_two_programs_on_intel_under_windows() {
+        assert_eq!(EXPOSURE_FLUSH.sync, [SYNC_ALL, SYNC_COMPUTE_SHADING]);
+        assert_eq!(EXPOSURE_FLUSH.access, [ACCESS_COMMON, ACCESS_COMMON]);
+        assert!(EXPOSURE_FLUSH.global_takes());
+        assert!(EXPOSURE_FLUSH.known());
+        for hash in [EXPOSURE_SUMS, EXPOSURE_METERS, "E622B718B6D9B057"] {
+            assert!(exposure_flushes(None, true, hash), "{hash}");
+            assert!(!exposure_flushes(None, false, hash), "{hash}");
+            assert!(exposure_flushes(Some(true), false, hash), "{hash}");
+            assert!(!exposure_flushes(Some(false), true, hash), "{hash}");
+        }
+        for asked in [None, Some(true)] {
+            assert!(!exposure_flushes(asked, true, EXPOSURE_CLEARS));
+            assert!(!exposure_flushes(asked, true, "0000000000000000"));
         }
     }
 }

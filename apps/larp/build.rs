@@ -104,10 +104,14 @@ fn dxc() -> PathBuf {
 
 /// One file compiled; written beside the output and renamed, so a reader
 /// never sees half a file, and on failure the old output stays.
-fn compile(dxc: &Path, from: &Path, to: &Path, profile: &str, opt: &str) -> Result<(), String> {
+fn compile(dxc: &Path, from: &Path, to: &Path, profile: &str, opt: &str, diag: bool) -> Result<(), String> {
     let part = to.with_extension("dxil.part");
-    let run = Command::new(dxc)
-        .args(["-nologo", "-T", profile, "-E", "main", "-HV", "2021", opt, "-Qstrip_reflect"])
+    let mut cmd = Command::new(dxc);
+    cmd.args(["-nologo", "-T", profile, "-E", "main", "-HV", "2021", opt, "-Qstrip_reflect"]);
+    if diag {
+        cmd.arg("-DLARP_DIAGNOSTICS=1");
+    }
+    let run = cmd
         .arg(from)
         .arg("-Fo")
         .arg(&part)
@@ -153,21 +157,22 @@ fn stage_replacements(out: &Path, built: &[PathBuf]) {
 // The output directory is locked across builds. Within a build every job
 // owns a distinct destination (and staging file). Limit parallel DXC memory
 // use even on large machines, and keep cargo -j1 serial.
-fn compile_pending(jobs: Vec<(&Path, PathBuf, &str, &str)>, failed: &mut Vec<String>) {
+fn compile_pending(jobs: Vec<(&Path, PathBuf, &str, &str)>, diag: bool, failed: &mut Vec<String>) {
     if jobs.is_empty() {
         return;
     }
     let compiler = dxc();
-    let workers = std::env::var("NUM_JOBS")
+    let workers = std::env::var("LARP_DXC_JOBS")
         .ok()
         .and_then(|v| v.parse::<usize>().ok())
+        .or_else(|| std::env::var("NUM_JOBS").ok().and_then(|v| v.parse::<usize>().ok()))
         .unwrap_or(1)
-        .clamp(1, 4)
+        .clamp(1, 16)
         .min(jobs.len());
     let queue = std::sync::Mutex::new(jobs.into_iter());
     let worker = || {
         std::iter::from_fn(|| queue.lock().unwrap().next())
-            .filter_map(|(from, to, profile, opt)| compile(&compiler, from, &to, profile, opt).err())
+            .filter_map(|(from, to, profile, opt)| compile(&compiler, from, &to, profile, opt, diag).err())
             .collect::<Vec<_>>()
     };
     std::thread::scope(|scope| {
@@ -188,6 +193,9 @@ fn replacements() {
     println!("cargo:rerun-if-changed={}", shaders.display());
     println!("cargo:rerun-if-changed={}", out.display());
     println!("cargo:rerun-if-env-changed=DXC");
+    println!("cargo:rerun-if-env-changed=LARP_DXC_JOBS");
+    let diag = std::env::var_os("CARGO_FEATURE_DIAGNOSTICS").is_some();
+    let diag_tag = if diag { "1" } else { "0" };
     let Ok(entries) = std::fs::read_dir(&sources) else {
         return;
     };
@@ -203,6 +211,11 @@ fn replacements() {
     guard.lock().expect("lock shader replacement outputs");
     let mut include = None;
     newest_include(&shaders, &mut include);
+    let diag_stamp = out.join(".diag-mode");
+    let diag_changed = std::fs::read_to_string(&diag_stamp).ok().as_deref().map(str::trim) != Some(diag_tag);
+    if diag_changed {
+        let _ = std::fs::write(&diag_stamp, diag_tag);
+    }
     let mut jobs = Vec::new();
     let mut failed: Vec<String> = Vec::new();
     let mut built = Vec::new();
@@ -231,7 +244,9 @@ fn replacements() {
             }
             continue;
         }
-        let fresh = |to: &Path| modified(to).is_some_and(|made| Some(made) >= from && Some(made) >= include);
+        let fresh = |to: &Path| {
+            !diag_changed && modified(to).is_some_and(|made| Some(made) >= from && Some(made) >= include)
+        };
         if !fresh(&to) {
             jobs.push((path.as_path(), to, profile, "-O3"));
         }
@@ -245,7 +260,7 @@ fn replacements() {
             }
         }
     }
-    compile_pending(jobs, &mut failed);
+    compile_pending(jobs, diag, &mut failed);
     assert!(failed.is_empty(), "replacement shaders:\n{}", failed.join("\n"));
     stage_replacements(&out, &built);
 }

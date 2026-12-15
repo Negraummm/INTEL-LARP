@@ -102,9 +102,27 @@ if [[ ! -v LARP_FSR_PATH ]]; then
     fsr_loader=amd_fidelityfx_loader_dx12.dll
     if [[ -f $bin/fsr/$fsr_loader ]]; then
         export LARP_FSR_PATH="$bin/fsr"
+    elif [[ -f $root/fsr/$fsr_loader ]]; then
+        export LARP_FSR_PATH="$root/fsr"
     elif [[ -n $game_dir && -f $game_dir/bin/fsr/$fsr_loader ]]; then
         export LARP_FSR_PATH="$game_dir/bin/fsr"
     fi
+fi
+# Auto-discover Intel XeSS / XeFG / XeLL runtime directory.
+if [[ ! -v LARP_XESS_PATH ]]; then
+    for xess_dir in "$bin/xess" "$root/xess" "${XDG_DATA_HOME:-$HOME/.local/share}/larp/xess"; do
+        if [[ -f $xess_dir/libxess.dll || -f $xess_dir/libxess_fg.dll ]]; then
+            export LARP_XESS_PATH="$xess_dir"
+            break
+        fi
+    done
+fi
+# Apply Intel Arc (Mesa ANV) defaults when an Intel GPU is present.
+if has_intel_gpu; then
+    export MESA_SHADER_CACHE_MAX_SIZE=${MESA_SHADER_CACHE_MAX_SIZE:-12G}
+    export MESA_DISK_CACHE_SINGLE_FILE=${MESA_DISK_CACHE_SINGLE_FILE:-1}
+    export PROTON_USE_WINED3D=${PROTON_USE_WINED3D:-0}
+    export LARP_KEPT_MIPS_MB=${LARP_KEPT_MIPS_MB:-512}
 fi
 # Explicit optional runtime folders, bindings and logs use Windows paths
 # inside the CLI. Keep already translated Windows overrides intact.
@@ -145,10 +163,12 @@ if ((print_env)); then
     if [[ $runner == proton ]]; then printf 'PROTONPATH=%s\n' "$PROTONPATH"; fi
     if [[ -n ${LARP_LOG_FILE:-} ]]; then printf 'LARP_LOG_FILE=%s\n' "$LARP_LOG_FILE"; fi
     if [[ -n ${LARP_FSR_PATH:-} ]]; then printf 'LARP_FSR_PATH=%s\n' "$LARP_FSR_PATH"; fi
+    if [[ -n ${LARP_XESS_PATH:-} ]]; then printf 'LARP_XESS_PATH=%s\n' "$LARP_XESS_PATH"; fi
     printf '%q ' "${cmd[@]}"
     printf '\n'
     exit 0
 fi
 mkdir -p -- "$data" "$cache" "$WINEPREFIX"
+ensure_wine_win11
 cd -- "$data"
 exec "${cmd[@]}"

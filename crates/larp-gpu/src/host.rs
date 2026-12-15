@@ -2328,6 +2328,10 @@ fn create(usage: HostUse) -> Result<Host, DeviceFailure> {
         let adapter = selected.cast::<IDXGIAdapter3>().ok();
         let nvidia = desc.VendorId == 0x10de;
         let amd = desc.VendorId == 0x1002;
+        let intel_vendor = desc.VendorId == 0x8086;
+        let intel_windows = intel_vendor && !on_wine();
+        IS_INTEL_VENDOR.store(intel_vendor, Ordering::Release);
+        IS_INTEL.store(intel_windows, Ordering::Release);
         let rdna2 = amd && larp_shader::emit::rdna2_device(desc.DeviceId);
         // Set these before any worker, heap probe, or translation cache key
         // is made (vodka-rdna 830c64b, 48f5910). The console DXGI shim
@@ -2350,8 +2354,14 @@ fn create(usage: HostUse) -> Result<Host, DeviceFailure> {
             device = format_args!("{:#06x}", desc.DeviceId),
             vram_mib = desc.DedicatedVideoMemory >> 20,
             rdna2,
+            intel = intel_vendor,
             "host device: selected hardware adapter"
         );
+        if intel_vendor && on_wine() {
+            tracing::info!(
+                "host device: Intel Arc under Wine/Proton detected (Mesa ANV / vkd3d-proton; sparse resources enabled, LARP_EXPOSURE_WAIT active)"
+            );
+        }
         if nvidia {
             if usage.needs_streamline(crate::xefg::on()) {
                 crate::streamline::init(&device);
@@ -15149,6 +15159,21 @@ unsafe extern "system" {
     ) -> i32;
 }
 
+/// Whether the selected host adapter is an Intel GPU (`0x8086`) on native Windows.
+static IS_INTEL: AtomicBool = AtomicBool::new(false);
+/// Whether the selected host adapter is an Intel GPU (`0x8086`) on any platform (Windows or Wine/Proton).
+static IS_INTEL_VENDOR: AtomicBool = AtomicBool::new(false);
+
+/// True when the selected host adapter is an Intel GPU on native Windows.
+pub(crate) fn is_intel() -> bool {
+    IS_INTEL.load(Ordering::Acquire)
+}
+
+/// True when the selected host adapter has Intel PCI vendor ID `0x8086` (native Windows or Wine/Proton).
+pub(crate) fn is_intel_vendor() -> bool {
+    IS_INTEL_VENDOR.load(Ordering::Acquire)
+}
+
 /// Whether we run under Wine (ntdll exports `wine_get_version`).
 pub(crate) fn on_wine() -> bool {
     static WINE: OnceLock<bool> = OnceLock::new();
@@ -15377,12 +15402,23 @@ fn swap_format(format: DXGI_FORMAT) -> Option<DXGI_FORMAT> {
 
 const BUFFERS: u32 = 2;
 
+fn default_swap_buffers(on_wine: bool, is_intel_vendor: bool) -> u32 {
+    // Triple-buffer on Wine Intel Arc to avoid backbuffer acquisition stalls on Wayland/vkd3d-proton.
+    if on_wine && is_intel_vendor { 3 } else { BUFFERS }
+}
+
 fn buffers() -> u32 {
     if !crate::xefg::on() && crate::streamline::active() {
-        crate::streamline::buffers()
-    } else {
-        BUFFERS
+        return crate::streamline::buffers();
     }
+    static ASKED: OnceLock<Option<u32>> = OnceLock::new();
+    let asked = *ASKED.get_or_init(|| {
+        std::env::var("LARP_SWAP_BUFFERS")
+            .ok()
+            .and_then(|v| v.trim().parse::<u32>().ok())
+            .map(|n| n.clamp(2, 4))
+    });
+    asked.unwrap_or_else(|| default_swap_buffers(on_wine(), is_intel_vendor()))
 }
 
 /// Whether the swap chain was made to present without waiting for the
