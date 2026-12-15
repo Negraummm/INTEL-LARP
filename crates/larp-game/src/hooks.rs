@@ -1253,6 +1253,10 @@ pub struct Hooks {
     pub spatial_audio_init: Option<SpatialAudioInit>,
     /// Send the mixer's zero-output branch through the stream manager's lock release.
     pub audio_mix_unlock: Option<Load>,
+    /// Redirect invalidated pool-slot lookup in title+0x5297a90 to its static
+    /// no-op sentinel (+0x8012748) instead of returning NULL to callers that
+    /// dereference the returned vtable unconditionally (crash at +0x5297a4a).
+    pub audio_node_null_sentinel: Option<Load>,
     pub first_person: Option<FirstPerson>,
     /// From SAS CNF LARP LAUNCHER 1.4.2 (SASKOMANDO, GPL-3.0, 3c3ed03; via larpcity/larp #3362):
     /// the jump to where the title turns the last frame's camera towards
@@ -1999,6 +2003,16 @@ const HOOKS: &[Hooks] = &[Hooks {
         old: &[0x0F, 0x84, 0xAE, 0x05, 0, 0],
         new: &[0x0F, 0x84, 0x32, 0x05, 0, 0],
     }),
+    // Pool handle lookup at +0x5297a90 returns the static no-op sentinel at
+    // +0x8012748 for handles >= 0xFFFE, and all 10 direct callers dereference
+    // [rax] without a NULL check (crashing at +0x5297a4a under streaming load
+    // when a child slot fails the active-flags mask). Redirect the jne from
+    // `xor eax, eax; ret` (+0x5297ad1) back to the sentinel return (+0x5297a9a).
+    audio_node_null_sentinel: Some(Load {
+        rva: 0x529_7AC1,
+        old: &[0xC4, 0xE2, 0x70, 0xF2, 0x4A, 0x30, 0x75, 0x08],
+        new: &[0xC4, 0xE2, 0x70, 0xF2, 0x4A, 0x30, 0x75, 0xD1],
+    }),
     first_person: Some(FirstPerson {
         // push r15, r14, rsi, rdi, rbx.
         select: Function { rva: 0x83_17A0, entry: &[0x41, 0x57, 0x41, 0x56, 0x56, 0x57, 0x53], rip_relative: &[] },
@@ -2418,6 +2432,22 @@ mod tests {
         assert_eq!(target(p.old), 0x526_7CFB);
         assert_eq!(target(p.new), 0x526_7C7F);
         assert!(hooks(&"0".repeat(64)).and_then(|h| h.audio_mix_unlock).is_none());
+    }
+
+    #[test]
+    fn audio_node_null_sentinel_redirects_failed_mask_to_static_sentinel() {
+        let p = retail().audio_node_null_sentinel.expect("1.0.2.1 audio_node_null_sentinel entry");
+        assert_eq!(p.rva, 0x529_7AC1);
+        assert_eq!(p.old.len(), 8);
+        assert_eq!(p.new.len(), 8);
+        assert_eq!(p.old[..6], [0xC4, 0xE2, 0x70, 0xF2, 0x4A, 0x30], "andn ecx, ecx, [rdx+0x30]");
+        assert_eq!(p.new[..6], p.old[..6]);
+        assert_eq!(p.old[6], 0x75, "jne rel8");
+        assert_eq!(p.new[6], 0x75, "jne rel8");
+        let target = |disp: u8| (p.rva + 8).wrapping_add_signed(disp as i8 as isize);
+        assert_eq!(target(p.old[7]), 0x529_7AD1);
+        assert_eq!(target(p.new[7]), 0x529_7A9A);
+        assert!(hooks(&"0".repeat(64)).and_then(|h| h.audio_node_null_sentinel).is_none());
     }
 
     fn retail() -> &'static Hooks {

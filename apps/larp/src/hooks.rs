@@ -227,6 +227,30 @@ pub unsafe fn audio_mix_unlock(blake3_hex: &str, base: usize) {
     }
 }
 
+/// Redirect failed active-mask lookups in the node handle pool to its static
+/// no-op sentinel instead of returning NULL to callers that read `[rax]`.
+///
+/// # Safety
+/// `base` must map the image identified by `blake3_hex` before the title runs.
+pub unsafe fn audio_node_null_sentinel(blake3_hex: &str, base: usize) {
+    let Some(p) = larp_game::hooks::hooks(blake3_hex).and_then(|h| h.audio_node_null_sentinel) else {
+        tracing::debug!("hook: none for this build (audio node null sentinel)");
+        return;
+    };
+    // SAFETY: the caller supplies the idle image for this table. The loader
+    // verifies the exact `andn` + `jne` bytes before redirecting the branch.
+    match unsafe { larp_loader::patch(base + p.rva, p.old, p.new) } {
+        Ok(()) => tracing::info!(
+            "hook: node pool lookup returns static sentinel on invalidated slot (title+{:#x})",
+            p.rva
+        ),
+        Err(e) => tracing::warn!(
+            "hook: audio node null sentinel at title+{:#x} not patched: {e}",
+            p.rva
+        ),
+    }
+}
+
 #[repr(C)]
 struct FenceDesc {
     context: usize,
