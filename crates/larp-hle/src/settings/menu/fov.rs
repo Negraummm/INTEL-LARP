@@ -30,20 +30,20 @@ pub(super) fn row(opt: &Opt, selected: bool, edit: Option<usize>) -> Row {
         spans: vec![
             span(
                 LABEL_AT,
-                opt.def.label,
+                super::i18n::label(opt.def.key, opt.def.label),
                 if selected { Tone::Heading } else { Tone::Text },
             ),
-            span(21, opt.text(value), Tone::Value),
+            span(19, super::i18n::value_text(opt.text(value)), Tone::Value),
             span(
                 WHEN_AT,
-                RESET,
+                super::i18n::tr(RESET, "[Reset]"),
                 if value.is_some() {
                     Tone::Text
                 } else {
                     Tone::Dim
                 },
             ),
-            span(WHEN_AT + 10, "now", Tone::Now),
+            span(WHEN_AT + 10, super::i18n::tr("now", "agora"), Tone::Now),
         ],
     }
 }

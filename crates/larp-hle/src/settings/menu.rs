@@ -6,6 +6,7 @@
 //! can delay handoff only briefly. Drawn by `larp_gpu::overlay`.
 
 mod fov;
+mod i18n;
 
 use std::time::{Duration, Instant};
 
@@ -744,93 +745,17 @@ fn rule() -> Row {
     row(Band::Rule, Vec::new())
 }
 
-fn tr_pt(en: &'static str, pt: &'static str) -> &'static str {
-    if super::is_pt_br() { pt } else { en }
-}
-
-fn localized_label(key: &str, fallback: &'static str) -> &'static str {
-    if !super::is_pt_br() {
-        return fallback;
-    }
-    match key {
-        "resolution" => "Resolucao",
-        "language" => "Idioma",
-        "display_mode" => "Modo de janela",
-        "hdr" => "HDR10",
-        "frame_rate" => "Limite de FPS",
-        "upscaler" => "Upscaler",
-        "upscaler_mode" => "Modo do upscaler",
-        "upscaler_sharpening" => "Nitidez do upscaler",
-        "dlss_sharpener" => "Filtro de nitidez",
-        "ray_reconstruction" => "Ray Reconstruction",
-        "neural_rendering" => "Neural Rendering (DLSS 5)",
-        "neural_rendering_resolution" => "Resolucao Neural Rendering",
-        "frame_generation" => "Geracao de quadros",
-        "frame_generator" => "Gerador de quadros",
-        "reflex" => "NVIDIA Reflex",
-        "frame_warp" => "Reflex 2 Frame Warp",
-        "frame_warp_reach" => "Alcance Frame Warp",
-        "texture_detail" => "Detalhe de texturas",
-        "first_person" => "Camera 1a pessoa",
-        "first_person_fov" => "FOV 1a pessoa",
-        "depth_of_field" => "Profundidade de campo",
-        "vignette" => "Vinheta",
-        "aim_vignette" => "Vinheta de mira/veloc.",
-        "dark_edges" => "Bordas escuras",
-        "heat_haze" => "Distorcao de calor",
-        "draw_scale" => "Escala de distancia",
-        "crowd_density" => "Densidade de NPCs",
-        "traffic_density" => "Densidade de trafego",
-        "scaling_mode" => "Escala de render (jogo)",
-        "taa" => "Anti-aliasing temporal",
-        "motion_blur" => "Desfoque de movimento",
-        "motion_blur_limit" => "Limite de motion blur",
-        "motion_blur_scale" => "Forca de motion blur",
-        "gamma" => "Gama",
-        "sync_interval" => "Sincronizacao vertical",
-        "rain_fix" => "Correcao de chuva (F10)",
-        "panel_scale" => "Tamanho do overlay F9",
-        _ => fallback,
-    }
-}
-
-fn localized_about(key: &str, fallback: &'static str) -> &'static str {
-    if !super::is_pt_br() {
-        return fallback;
-    }
-    match key {
-        "resolution" => "Resolucao de saida do jogo (janela e back buffers). Aplica no proximo inicio e salva em settings.ini.",
-        "language" => "Idioma deste menu F10: Ingles (en) ou Portugues Brasil (pt-br). Muda imediatamente.",
-        "display_mode" => "Borderless: tela cheia sem bordas com Alt+Tab instantaneo. Windowed: modo janela com borda.",
-        "hdr" => "Saida HDR10 (BT.2020 PQ). Requer HDR ativo no monitor; volta para SDR se indisponivel.",
-        "frame_rate" => "Taxa de quadros alvo do jogo (limite de FPS interno).",
-        "upscaler" => "Upscaler de imagem: XeSS (recomendado na Intel Arc), FSR, DLSS ou desligado.",
-        "upscaler_mode" => "Qualidade do upscaler: quality, balanced, performance ou ultra_performance.",
-        "upscaler_sharpening" => "Intensidade do filtro de nitidez apos o upscaler (0.0 a 1.0).",
-        "frame_generation" => "Multiplicador de geracao de quadros (2x a 4x com XeSS na Intel Arc).",
-        "frame_generator" => "Motor de geracao de quadros: XeSS (recomendado Intel Arc), FSR ou DLSS.",
-        "texture_detail" => "Nivel de detalhe das texturas em VRAM (full recomendado na B580 12 GB).",
-        "first_person" => "Alterna camera em primeira pessoa (atalho F7).",
-        "first_person_fov" => "Campo de visao horizontal (FOV) em primeira pessoa.",
-        "draw_scale" => "Escala a distancia de desenho de objetos e grama ao vivo.",
-        "crowd_density" => "Ajusta a densidade de pedestres ao vivo (0% a 150%).",
-        "traffic_density" => "Ajusta a densidade de veiculos ao vivo (0% a 150%).",
-        "panel_scale" => "Redimensiona o painel de desempenho F9 na tela.",
-        _ => fallback,
-    }
-}
-
 fn when_text(when: When) -> (&'static str, Tone) {
     match when {
-        When::Now => (tr_pt("now", "agora"), Tone::Now),
-        When::Reset => (tr_pt("now, resets", "agora, reseta"), Tone::Now),
-        When::Start(_) => (tr_pt("next start", "proximo inicio"), Tone::Later),
+        When::Now => (i18n::tr("now", "agora"), Tone::Now),
+        When::Reset => (i18n::tr("now, resets", "agora, reseta"), Tone::Now),
+        When::Start(_) => (i18n::tr("next start", "proximo inicio"), Tone::Later),
     }
 }
 
 fn title_bar(page: usize) -> Row {
-    let mut title = vec![span(1, tr_pt("Settings", "Configuracoes"), Tone::Heading)];
-    let tabs = if super::is_pt_br() {
+    let mut title = vec![span(1, i18n::tr("Settings", "Configuracoes"), Tone::Heading)];
+    let tabs = if i18n::pt() {
         ["Imagem", "Avancado", "Controles"]
     } else {
         ["Picture", "Untested", "Controls"]
@@ -851,81 +776,131 @@ fn title_bar(page: usize) -> Row {
 }
 
 fn control_row_view(r: ControlRow) -> (&'static str, String, &'static str, &'static str) {
+    let on_off = |b: bool| {
+        if b {
+            i18n::tr("on", "ligado")
+        } else {
+            i18n::tr("off", "desligado")
+        }
+        .to_owned()
+    };
     match r {
         ControlRow::AimSensitivity => (
-            "Aim sensitivity",
+            i18n::tr("Aim sensitivity", "Sensibilidade de mira"),
             format!("{:.4}", mnk::aim_sensitivity()),
-            "now",
-            "1:1 native mouse sensitivity (rad/count). Hotkeys: [ / ] adjust live.",
+            i18n::tr("now", "agora"),
+            i18n::tr(
+                "1:1 native mouse sensitivity (rad/count). Hotkeys: [ / ] adjust live.",
+                "Sensibilidade nativa 1:1 do mouse. Atalhos: [ / ] ajustam ao vivo.",
+            ),
         ),
         ControlRow::StickSensitivity => (
-            "Stick sensitivity",
+            i18n::tr("Stick sensitivity", "Sensibilidade analogico"),
             format!("{:.3}", mnk::stick_sensitivity()),
-            "now",
-            "Mouse-to-right-stick speed (used on weapon wheel and Alt RightStickMouse).",
+            i18n::tr("now", "agora"),
+            i18n::tr(
+                "Mouse-to-right-stick speed (used on weapon wheel and Alt RightStickMouse).",
+                "Velocidade mouse para analogico direito (roda de armas e Alt).",
+            ),
         ),
         ControlRow::InvertY => (
-            "Invert Y",
-            if mnk::invert_y() { "on" } else { "off" }.to_owned(),
-            "now",
-            "Invert vertical 1:1 mouse aiming.",
+            i18n::tr("Invert Y", "Inverter eixo Y"),
+            on_off(mnk::invert_y()),
+            i18n::tr("now", "agora"),
+            i18n::tr(
+                "Invert vertical 1:1 mouse aiming.",
+                "Inverte o eixo vertical da mira 1:1 do mouse.",
+            ),
         ),
         ControlRow::SprintMode => (
-            "Sprint mode",
+            i18n::tr("Sprint mode", "Modo de corrida"),
             mnk::sprint_mode().as_str().to_owned(),
-            "now",
-            "Optional Auto-Sprint mode: tap (auto-tap A), holda (hold A), click/hold (LS for Standard FPS).",
+            i18n::tr("now", "agora"),
+            i18n::tr(
+                "Optional Auto-Sprint mode: tap (auto-tap A), holda (hold A), click/hold (LS for Standard FPS).",
+                "Modo de corrida automatica: tap (toque A), holda (segurar A), click/hold (LS).",
+            ),
         ),
         ControlRow::KeyboardDriving => (
-            "Keyboard driving",
-            if mnk::keyboard_driving_setting() { "on" } else { "off" }.to_owned(),
-            "now",
-            "W/S gas/brake or throttle, Shift/Ctrl lean or pitch, Space handbrake/boat jump, Q/E yaw, G gear. F5 toggles.",
+            i18n::tr("Keyboard driving", "Direcao no teclado"),
+            on_off(mnk::keyboard_driving_setting()),
+            i18n::tr("now", "agora"),
+            i18n::tr(
+                "W/S gas/brake or throttle, Shift/Ctrl lean or pitch, Space handbrake/boat jump, Q/E yaw, G gear. F5 toggles.",
+                "W/S acelerador/freio, Shift/Ctrl inclinar, Espaco freio de mao, Q/E guinada. F5 alterna.",
+            ),
         ),
         ControlRow::VehicleAutoCenter => (
-            "Vehicle auto-center",
+            i18n::tr("Vehicle auto-center", "Auto-centro veiculo"),
             match mnk::vehicle_auto_center_mode() {
-                AutoCenterMode::Off => "off",
+                AutoCenterMode::Off => i18n::tr("off", "desligado"),
                 AutoCenterMode::Auto => "auto (1.5s)",
-                AutoCenterMode::On => "on",
+                AutoCenterMode::On => i18n::tr("on", "ligado"),
             }
             .to_owned(),
-            if crate::vehicle::auto_center_hook_active() { "now" } else { "next start" },
-            "Vehicle follow camera: auto (1.5s mouse hold), off (never), or on (stock). F8 cycles live.",
+            if crate::vehicle::auto_center_hook_active() {
+                i18n::tr("now", "agora")
+            } else {
+                i18n::tr("next start", "proximo inicio")
+            },
+            i18n::tr(
+                "Vehicle follow camera: auto (1.5s mouse hold), off (never), or on (stock). F8 cycles live.",
+                "Camera de veiculo: auto (espera 1.5s), desligado (nunca) ou ligado (padrao). F8 alterna.",
+            ),
         ),
         ControlRow::NativeActions => (
-            "Native PC actions",
-            if mnk::native_actions_enabled() { "on" } else { "off" }.to_owned(),
-            "now",
-            "Direct PC native controls: wheel weapon switch, H headlights, G quick-throw, X shoulder, Ctrl dive, RMB car aim.",
+            i18n::tr("Native PC actions", "Acoes nativas PC"),
+            on_off(mnk::native_actions_enabled()),
+            i18n::tr("now", "agora"),
+            i18n::tr(
+                "Direct PC native controls: wheel weapon switch, H headlights, G quick-throw, X shoulder, Ctrl dive, RMB car aim.",
+                "Controles nativos PC: scroll troca arma, H farol, G arremesso, X ombro, Ctrl mergulho.",
+            ),
         ),
         ControlRow::WheelWeaponSwitch => (
-            "Wheel weapon switch",
-            if mnk::wheel_weapon_switch_enabled() { "on" } else { "off" }.to_owned(),
-            "now",
-            "Scroll wheel cycles weapons on foot and items inside Weapon Wheel (Map zoom and Menus unaffected).",
+            i18n::tr("Wheel weapon switch", "Troca de arma no scroll"),
+            on_off(mnk::wheel_weapon_switch_enabled()),
+            i18n::tr("now", "agora"),
+            i18n::tr(
+                "Scroll wheel cycles weapons on foot and items inside Weapon Wheel (Map zoom and Menus unaffected).",
+                "Roda do mouse alterna armas a pe e itens na roda de armas (mapa e menus inalterados).",
+            ),
         ),
         ControlRow::AutoPadLayout => (
-            "Automatic controller layout",
-            if mnk::auto_pad_layout_enabled() { "on" } else { "off" }.to_owned(),
-            "now",
-            "Adapt on-foot keys to the controller layout. Turn off to send the buttons you mapped.",
+            i18n::tr("Automatic controller layout", "Layout automatico controle"),
+            on_off(mnk::auto_pad_layout_enabled()),
+            i18n::tr("now", "agora"),
+            i18n::tr(
+                "Adapt on-foot keys to the controller layout. Turn off to send the buttons you mapped.",
+                "Adapta teclas a pe ao layout do controle. Desligue para enviar apenas suas teclas.",
+            ),
         ),
         ControlRow::PromptStyle => (
-            "Button prompts",
+            i18n::tr("Button prompts", "Icones de botoes"),
             mnk::prompt_mode().as_str().to_owned(),
-            "next start",
-            "On-screen icon style: auto (PC key caps with bindings.ini), keys, xbox, or playstation.",
+            i18n::tr("next start", "proximo inicio"),
+            i18n::tr(
+                "On-screen icon style: auto (PC key caps with bindings.ini), keys, xbox, or playstation.",
+                "Estilo dos icones na tela: auto (teclas PC com bindings.ini), keys, xbox ou playstation.",
+            ),
         ),
         ControlRow::Bind(i) => {
             let m = mnk::CONTROLS[i];
-            (m.label, mnk::format_binding(m.key), "rebind", m.about)
+            (
+                i18n::bind_label(m.key, m.label),
+                mnk::format_binding(m.key),
+                i18n::tr("rebind", "tecla"),
+                i18n::bind_about(m.key, m.about),
+            )
         }
         ControlRow::ResetDefaults => (
-            "Reset controls to defaults",
-            "press Enter".to_owned(),
-            "now",
-            "Restore all default Mouse & Keyboard settings and bindings in bindings.ini.",
+            i18n::tr("Reset controls to defaults", "Resetar controles padrao"),
+            i18n::tr("press Enter", "pressione Enter").to_owned(),
+            i18n::tr("now", "agora"),
+            i18n::tr(
+                "Restore all default Mouse & Keyboard settings and bindings in bindings.ini.",
+                "Restaura todas as configuracoes e teclas padrao em bindings.ini.",
+            ),
         ),
     }
 }
@@ -941,7 +916,7 @@ fn show_controls(s: &State) {
         vec![
             span(
                 1,
-                tr_pt(
+                i18n::tr(
                     "Live Mouse & Keyboard (set in-game Controls preset to Classic).",
                     "Mouse e Teclado ao vivo (use o preset Classico no jogo).",
                 ),
@@ -961,14 +936,14 @@ fn show_controls(s: &State) {
         let (label, value, when, _) = control_row_view(item);
         let label_tone = if selected { Tone::Heading } else { Tone::Text };
         let when_tone = match when {
-            "next start" => Tone::Later,
-            "rebind" => Tone::Dim,
+            "next start" | "proximo inicio" => Tone::Later,
+            "rebind" | "tecla" => Tone::Dim,
             _ => Tone::Now,
         };
         let mut spans = vec![span(LABEL_AT, label, label_tone)];
         if selected && s.menu.rebind.is_some() {
-            spans.push(span(VALUE_AT, "[ Press key... ]", Tone::Later));
-            spans.push(span(WHEN_AT, "listening", Tone::Later));
+            spans.push(span(VALUE_AT, i18n::tr("[ Press key... ]", "[ Pressione... ]"), Tone::Later));
+            spans.push(span(WHEN_AT, i18n::tr("listening", "ouvindo"), Tone::Later));
         } else if let Some(e) = s.menu.edit.filter(|_| selected) {
             spans.push(span(VALUE_AT, format!("< {} >", control_choice_text(item, e)), Tone::Value));
             spans.push(span(WHEN_AT, when, when_tone));
@@ -988,11 +963,23 @@ fn show_controls(s: &State) {
     }
 
     let effect_text = if s.menu.rebind.is_some() {
-        "Press any keyboard key or Mouse1..Mouse5 to bind. Esc cancels; Delete clears.".to_owned()
+        i18n::tr(
+            "Press any keyboard key or Mouse1..Mouse5 to bind. Esc cancels; Delete clears.",
+            "Pressione qualquer tecla ou Mouse1..Mouse5. Esc cancela; Delete limpa.",
+        )
+        .to_owned()
     } else if let Some(ControlRow::Bind(i)) = list.get(at).copied() {
-        format!("Default: {}. Applies immediately and saves to bindings.ini.", mnk::CONTROLS[i].default_text)
+        if i18n::pt() {
+            format!("Padrao: {}. Aplica imediatamente e salva em bindings.ini.", mnk::CONTROLS[i].default_text)
+        } else {
+            format!("Default: {}. Applies immediately and saves to bindings.ini.", mnk::CONTROLS[i].default_text)
+        }
     } else {
-        "Applies immediately and saves to bindings.ini. Hotkeys: F5 on-foot, F6 cursor, F8 auto-center, [/] sens.".to_owned()
+        i18n::tr(
+            "Applies immediately and saves to bindings.ini. Hotkeys: F5 on-foot, F6 cursor, F8 auto-center, [/] sens.",
+            "Aplica na hora e salva em bindings.ini. Atalhos: F5 a pe, F6 cursor, F8 auto-centro, [/] sens.",
+        )
+        .to_owned()
     };
     let mut effect = wrap(&effect_text, (COLUMNS - 2) as usize);
     effect.resize(EFFECT_ROWS, String::new());
@@ -1004,8 +991,18 @@ fn show_controls(s: &State) {
     }
 
     let status = s.menu.note.clone().unwrap_or_else(|| match mnk::bindings_path() {
-        Some(p) => format!("File: {}", p.display()),
-        None => "Inactive: Mouse & Keyboard disabled (LARP_MNK=0, Enabled=0, or invalid bindings.ini).".to_owned(),
+        Some(p) => {
+            if i18n::pt() {
+                format!("Arquivo: {}", p.display())
+            } else {
+                format!("File: {}", p.display())
+            }
+        }
+        None => i18n::tr(
+            "Inactive: Mouse & Keyboard disabled (LARP_MNK=0, Enabled=0, or invalid bindings.ini).",
+            "Inativo: Mouse e Teclado desativado (LARP_MNK=0, Enabled=0 ou bindings.ini invalido).",
+        )
+        .to_owned(),
     });
     let max_status = (COLUMNS - 2) as usize;
     let status = if status.chars().count() > max_status {
@@ -1024,17 +1021,17 @@ fn show_controls(s: &State) {
     rows.push(row(Band::Plain, vec![span(1, status, Tone::Later)]));
     rows.push(rule());
     let hints = if s.menu.rebind.is_some() {
-        tr_pt(
+        i18n::tr(
             "Press key or Mouse1-5   Esc cancel   Delete clear",
             "Pressione tecla ou Mouse1-5   Esc cancelar   Del limpar",
         )
     } else if s.menu.edit.is_some() {
-        tr_pt(
+        i18n::tr(
             "Left/Right choose   A/Enter set   B/Esc cancel",
             "Esq/Dir escolher   A/Enter definir   B/Esc cancelar",
         )
     } else {
-        tr_pt(
+        i18n::tr(
             "Up/Down move  Left/Right tab  Enter edit/rebind  Esc close  F10 hide",
             "Cima/Baixo mover  Esq/Dir aba  Enter editar  Esc fechar  F10 ocultar",
         )
@@ -1057,8 +1054,8 @@ fn show(s: &mut State) {
     let mut rows = Vec::new();
     rows.push(title_bar(page));
     let about_page = match PAGES[page] {
-        Page::Picture => tr_pt("Read in the title's code.", "Opcoes principais de imagem e desempenho."),
-        Page::Untested => tr_pt(
+        Page::Picture => i18n::tr("Read in the title's code.", "Opcoes principais de imagem e desempenho."),
+        Page::Untested => i18n::tr(
             "Read by the title; their effect on this host is not known.",
             "Opcoes avancadas do jogo (alterar pode afetar fidelidade 1:1).",
         ),
@@ -1087,23 +1084,23 @@ fn show(s: &mut State) {
             continue;
         }
         let label_tone = if selected { Tone::Heading } else { Tone::Text };
-        let mut spans = vec![span(LABEL_AT, localized_label(opt.def.key, opt.def.label), label_tone)];
+        let mut spans = vec![span(LABEL_AT, i18n::label(opt.def.key, opt.def.label), label_tone)];
         match (&opt.env, s.menu.edit.filter(|_| selected)) {
             (Some((text, _)), _) => {
                 spans.push(span(VALUE_AT, text.clone(), Tone::Fixed));
-                spans.push(span(WHEN_AT, tr_pt("environment", "ambiente"), Tone::Fixed));
+                spans.push(span(WHEN_AT, i18n::tr("environment", "ambiente"), Tone::Fixed));
             }
             (None, Some(e)) => {
                 spans.push(span(
                     VALUE_AT,
-                    format!("< {} >", opt.text(pick(e))),
+                    format!("< {} >", i18n::value_text(opt.text(pick(e)))),
                     Tone::Value,
                 ));
                 let (w, t) = when_text(opt.when(s.live));
                 spans.push(span(WHEN_AT, w, t));
             }
             (None, None) => {
-                spans.push(span(VALUE_AT, opt.text(opt.wanted), Tone::Value));
+                spans.push(span(VALUE_AT, i18n::value_text(opt.text(opt.wanted)), Tone::Value));
                 let (w, t) = when_text(opt.when(s.live));
                 spans.push(span(WHEN_AT, w, t));
             }
@@ -1120,7 +1117,7 @@ fn show(s: &mut State) {
     rows.push(rule());
     let selected = list.get(at).map(|&o| &s.opts[o]);
     let mut about = selected.map_or_else(Vec::new, |o| {
-        wrap(localized_about(o.def.key, o.def.about), (COLUMNS - 2) as usize)
+        wrap(i18n::about(o.def.key, o.def.about), (COLUMNS - 2) as usize)
     });
     about.resize(ABOUT_ROWS, String::new());
     for line in about.into_iter().take(ABOUT_ROWS) {
@@ -1129,7 +1126,11 @@ fn show(s: &mut State) {
     let (effect, effect_tone, state_line) = match selected {
         Some(o) => match (&o.env, o.def.env) {
             (Some((text, _)), Some(var)) => (
-                format!("Fixed by {var}={text} in the environment; the file's value is not used."),
+                if i18n::pt() {
+                    format!("Fixado por {var}={text} no ambiente; o settings.ini nao e usado.")
+                } else {
+                    format!("Fixed by {var}={text} in the environment; the file's value is not used.")
+                },
                 Tone::Fixed,
                 if o.def.target == Target::UpscalerScale {
                     super::ours_status(o.def.target)
@@ -1145,15 +1146,15 @@ fn show(s: &mut State) {
                     Tone::Later
                 };
                 let running = if o.wanted != o.running && !matches!(when, When::Now | When::Reset) {
-                    if super::is_pt_br() {
-                        format!("Nesta sessao: {}.", o.text(o.running))
+                    if i18n::pt() {
+                        format!("Nesta sessao: {}.", i18n::value_text(o.text(o.running)))
                     } else {
                         format!("This run: {}.", o.text(o.running))
                     }
                 } else {
                     super::ours_status(o.def.target)
                 };
-                (file::when(when), tone, running)
+                (i18n::when_desc(when, file::when(when)), tone, running)
             }
         },
         None => (String::new(), Tone::Dim, String::new()),
@@ -1171,24 +1172,27 @@ fn show(s: &mut State) {
             Band::Plain,
             vec![span(
                 1,
-                "No hooks for this build: the title's settings are not changed.",
+                i18n::tr(
+                    "No hooks for this build: the title's settings are not changed.",
+                    "Sem hooks para esta build: configuracoes do jogo inalteradas.",
+                ),
                 Tone::Fixed,
             )],
         );
     }
     rows.push(rule());
     let hints = if s.menu.edit.is_some() && selected.is_some_and(|o| o.def.target == Target::FirstPersonFov) {
-        tr_pt(
+        i18n::tr(
             "Left/Right adjust   Down reset   A/Enter save   B/Esc cancel",
             "Esq/Dir ajustar   Baixo resetar   A/Enter salvar   B/Esc cancelar",
         )
     } else if s.menu.edit.is_some() {
-        tr_pt(
+        i18n::tr(
             "Left/Right choose   A/Enter set   B/Esc cancel",
             "Esq/Dir escolher   A/Enter definir   B/Esc cancelar",
         )
     } else {
-        tr_pt(
+        i18n::tr(
             "Up/Down move   Left/Right page   A/Enter change   B/Esc close   F10 hide",
             "Cima/Baixo mover  Esq/Dir aba  A/Enter alterar  B/Esc fechar  F10 ocultar",
         )
