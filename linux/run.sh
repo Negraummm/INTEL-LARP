@@ -118,7 +118,7 @@ if [[ ! -v LARP_XESS_PATH ]]; then
     done
 fi
 # Apply Intel Arc (Mesa ANV) defaults when an Intel GPU is present.
-# Cap dstorage/subrender threads for 8C/16T CPUs to avoid prep_ms/thin_wait_ms hitches.
+# Keep dstorage workers bounded on 8C/16T CPUs without enabling experimental opt-in flags.
 if has_intel_gpu; then
     export MESA_SHADER_CACHE_MAX_SIZE=${MESA_SHADER_CACHE_MAX_SIZE:-12G}
     export MESA_DISK_CACHE_SINGLE_FILE=${MESA_DISK_CACHE_SINGLE_FILE:-1}
@@ -126,11 +126,6 @@ if has_intel_gpu; then
     export LARP_KEPT_MIPS_MB=${LARP_KEPT_MIPS_MB:-512}
     export LARP_DSTORAGE_WORKERS=${LARP_DSTORAGE_WORKERS:-5}
     export LARP_DSTORAGE_STAGING_MB=${LARP_DSTORAGE_STAGING_MB:-128}
-    export LARP_SUBRENDER_WORKERS=${LARP_SUBRENDER_WORKERS:-6}
-    export LARP_ADAPTIVE_MIP_LIMITS=${LARP_ADAPTIVE_MIP_LIMITS:-1}
-    export LARP_STRIPED_SWEEP=${LARP_STRIPED_SWEEP:-1}
-    export VODKA_BATCH_DETILE=${VODKA_BATCH_DETILE:-1}
-    export LARP_UPLOAD_TAILS=${LARP_UPLOAD_TAILS:-1}
     export LARP_FRAME_RATE=${LARP_FRAME_RATE:-60}
 fi
 # Explicit optional runtime folders, bindings and logs use Windows paths
