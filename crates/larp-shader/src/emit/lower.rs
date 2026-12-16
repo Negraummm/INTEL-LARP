@@ -3165,12 +3165,12 @@ pub(crate) fn set_test_host_float_bits(bits: Option<u32>) -> Option<u32> {
     TEST_HOST_FLOAT_BITS.replace(bits)
 }
 
-pub(crate) fn resolve_host_float_bits(raw_bits: u32, is_nvidia: bool) -> u32 {
-    if is_nvidia { raw_bits & 0b111 } else { 0 }
+pub(crate) fn resolve_host_float_bits(raw_bits: u32, fast_host: bool) -> u32 {
+    if fast_host { raw_bits & 0b111 } else { 0 }
 }
 
 /// Bitmask of enabled host float fast-paths (bit 0: FMax/FMin, bit 1: legacy_mul,
-/// bit 2: med3 clamp). Opt-in on NVIDIA via `LARP_HOST_FLOAT=1` (or bitmask `1..7`);
+/// bit 2: med3 clamp). Opt-in on NVIDIA and Intel via `LARP_HOST_FLOAT=1` (or bitmask `1..7`);
 /// defaults to `0` (off) so existing shader caches and default lowering stay unchanged.
 pub fn host_float_bits() -> u32 {
     #[cfg(test)]
@@ -3193,7 +3193,9 @@ pub fn host_float_bits() -> u32 {
             })
             .unwrap_or(0)
     });
-    resolve_host_float_bits(bits, HOST_NVIDIA.load(std::sync::atomic::Ordering::Relaxed))
+    let fast_host = HOST_NVIDIA.load(std::sync::atomic::Ordering::Relaxed)
+        || HOST_IS_INTEL.load(std::sync::atomic::Ordering::Relaxed);
+    resolve_host_float_bits(bits, fast_host)
 }
 
 #[cfg(test)]

@@ -10867,7 +10867,9 @@ impl Host {
         static ON: OnceLock<bool> = OnceLock::new();
         *ON.get_or_init(|| {
             let setting = std::env::var("LARP_TILES_AFTER_COPIES").ok();
-            new_tiles_after_copies(self.is_amd(), setting.as_deref())
+            // Order new tile mappings behind copy work on AMD and native Windows Intel
+            // to prevent WDDM UpdateTileMappings vs copy-queue races (0x887A0020).
+            new_tiles_after_copies(self.is_amd() || is_intel(), setting.as_deref())
         })
     }
 
@@ -11225,12 +11227,6 @@ impl Host {
                     .iter()
                     .flat_map(|(_, ranges)| ranges.iter().copied())
                     .chain(sent.backs.iter().copied())
-                    .chain(closed_in_line(&sent.closed).map(|(_, a, b)| (a, b))),
-            );
-            join_copy_ranges(
-                by_copy,
-                sent.back
-                    .iter()
                     .flat_map(|(shadow, ranges)| {
                         let owner = std::sync::Arc::as_ptr(shadow) as usize;
                         ranges.iter().map(move |&(a, b)| (owner, a, b))
@@ -15404,9 +15400,10 @@ fn swap_format(format: DXGI_FORMAT) -> Option<DXGI_FORMAT> {
 
 const BUFFERS: u32 = 2;
 
-fn default_swap_buffers(on_wine: bool, is_intel_vendor: bool) -> u32 {
-    // Triple-buffer on Wine Intel Arc to avoid backbuffer acquisition stalls on Wayland/vkd3d-proton.
-    if on_wine && is_intel_vendor { 3 } else { BUFFERS }
+fn default_swap_buffers(_on_wine: bool, is_intel_vendor: bool) -> u32 {
+    // Triple-buffer on Intel Arc (Linux/Wine and native Windows) to prevent
+    // backbuffer acquisition stalls and improve XeFG swapchain stability.
+    if is_intel_vendor { 3 } else { BUFFERS }
 }
 
 fn buffers() -> u32 {

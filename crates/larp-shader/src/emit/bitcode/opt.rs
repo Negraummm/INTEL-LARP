@@ -986,10 +986,14 @@ impl Module {
     }
 
     /// Whether `LARP_WAVE_UNIFORM_OPT` is on for this module, and whether
-    /// its host is NVIDIA's.
+    /// its host avoids AMD's getDimensions nonUniformIndex workaround (NVIDIA or Intel).
     pub(super) fn wave_uniform_mode(&self) -> (bool, bool) {
-        self.wave_uniform
-            .unwrap_or_else(|| (wave_uniform_opt(), crate::emit::lower::host_nvidia()))
+        self.wave_uniform.unwrap_or_else(|| {
+            (
+                wave_uniform_opt(),
+                crate::emit::lower::host_nvidia() || crate::emit::lower::host_is_intel(),
+            )
+        })
     }
 
     /// Whether the passes of `LARP_ABI_WIDE_LOADS` run on this module.
