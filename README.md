@@ -1,4 +1,4 @@
-# ArcLight 1.0.0 — Intel Arc Edition (Linux & Windows)
+# ArcLight 1.0.1 — Intel Arc Edition (Linux & Windows)
 
 [![License: GPL-3.0-or-later](https://img.shields.io/badge/license-GPL--3.0--or--later-blue.svg)](LICENSE)
 
@@ -8,7 +8,7 @@
 
 ---
 
-## Principais Recursos (v1.0.0)
+## Principais Recursos (v1.0.1)
 
 - **Detecção nativa Intel Arc (`0x8086`):** configuração automática no host D3D12 (`crates/larp-gpu/src/host.rs`) e nos scripts de lançamento (`linux/common.sh`, `linux/run.sh`).
 - **Correção de exposição e iluminação (`LARP_EXPOSURE_WAIT`):** barreira de compute que elimina quadros brancos e estouro de exposição na série Battlemage (B580) e Alchemist.
@@ -28,7 +28,7 @@
 
 ## Tutorial — Windows
 
-1. **Baixe o pacote `ArcLight-1.0.0-windows-intel.zip`** na aba [**Releases**](https://github.com/Negraummm/INTEL-LARP/releases) e extraia em uma pasta dedicada (ex.: `C:\ArcLight\`).
+1. **Baixe o pacote `ArcLight-1.0.1-windows-intel.zip`** na aba [**Releases**](https://github.com/Negraummm/INTEL-LARP/releases) e extraia em uma pasta dedicada (ex.: `C:\ArcLight\`).
 2. **Adicione as DLLs do Intel XeSS / XeFG / XeLL** (`libxess.dll`, `libxess_fg.dll`, `libxell.dll`) dentro de `bin\xess\`.
 3. **Execute `configure.cmd`** uma vez e selecione a pasta do jogo (contendo `game_scarlett_master.exe`).
 4. **Inicie o jogo:**
@@ -49,7 +49,7 @@
 - `umu-launcher` (`umu-run`), `curl`, `cabextract`, `sha256sum`.
 
 ### Passo a passo
-1. **Baixe o pacote `ArcLight-1.0.0-linux-intel.zip`** na aba [**Releases**](https://github.com/Negraummm/INTEL-LARP/releases) e extraia (ex.: `~/Downloads/ArcLight/`).
+1. **Baixe o pacote `ArcLight-1.0.1-linux-intel.zip`** na aba [**Releases**](https://github.com/Negraummm/INTEL-LARP/releases) e extraia (ex.: `~/Downloads/ArcLight/`).
 2. **Adicione as DLLs do Intel XeSS / XeFG / XeLL** (`libxess.dll`, `libxess_fg.dll`, `libxell.dll`) em `bin/xess/` (ou `~/.local/share/larp/xess/`).
 3. **Instale o compilador `d3dcompiler_47.dll` verificado (apenas na primeira vez):**
    ```bash
@@ -90,7 +90,7 @@ LARP_DXC_JOBS=12 bash linux/build.sh
 ## Créditos e Licença
 
 ### Base do Projeto e Contribuidores
-- **ArcLight 1.0.0** — mantido por **[Negraummm](https://github.com/Negraummm/INTEL-LARP)**.
+- **ArcLight 1.0.1** — mantido por **[Negraummm](https://github.com/Negraummm/INTEL-LARP)**.
 - **[LarpCity](https://github.com/larpcity/larp)** (`GPL-3.0-or-later`) e toda a comunidade de contribuidores que tornaram a camada base possível.
 - **[VIctory](https://github.com/Marvisak/VIctory)** por Marvisak e contribuidores (`GPL-3.0-or-later`).
 - **[Darner](https://github.com/tyr0nsur/Darner)** e contribuidores (`GPL-3.0-or-later`).

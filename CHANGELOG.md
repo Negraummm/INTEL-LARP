@@ -1,5 +1,11 @@
 # Changelog
 
+## ArcLight 1.0.1
+
+- **Intel Arc Windows stability (`0xc0000005` / `0x887A0020`):** extended `LARP_COMPILER_GUARD` SEH protection to Intel IGC (`igc-default64.dll`, `igc64.dll`, `igc-xe2-64.dll`) and capped concurrent IGC workers on <= 16 GiB RAM systems to avoid physical memory exhaustion during preload.
+- **Intel Arc Windows D3D12 parity:** enabled `tiles_after_copies` ordering on native Windows Intel and triple-buffered swapchain (`3` buffers) on all Intel Arc platforms.
+- **Shader & CPU optimizations:** extended `wave_uniform_mode` and `LARP_HOST_FLOAT=1` fast-paths to Intel Arc, enabled `LARP_SUBRENDER_A2_FIRST=1` and `LARP_SUBRENDER_FAST_POP=1` by default, and tuned `LARP_KEPT_MIPS_MB` (`640` on Linux, `512` on Windows).
+
 ## ArcLight 1.0.0
 
 - **Intel Arc (Battlemage / Alchemist) native support** on Linux (Mesa ANV / vkd3d-proton) and Windows.

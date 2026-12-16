@@ -80,7 +80,7 @@ static BUILD_ID: &str = concat!("ARCLIGHT-BUILD-ID:", env!("ARCLIGHT_BUILD_ID"),
 #[command(
     name = "arclight",
     version,
-    about = "ArcLight 1.0.0 — Intel Arc compatibility layer for Linux & Windows"
+    about = "ArcLight 1.0.1 — Intel Arc compatibility layer for Linux & Windows"
 )]
 struct Cli {
     #[command(subcommand)]
