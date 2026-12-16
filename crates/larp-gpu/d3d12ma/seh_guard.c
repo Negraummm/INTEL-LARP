@@ -30,12 +30,24 @@ int larp_compiler_filter(const EXCEPTION_RECORD *record, HMODULE compiler, LarpC
     return EXCEPTION_EXECUTE_HANDLER;
 }
 
-// Resolve the DLL only on a fault. The driver may load it lazily inside
+// Resolve the compiler DLL only on a fault. The driver may load it lazily inside
 // the first creation. Do not load a DLL or change its reference count.
 static int filter(EXCEPTION_POINTERS *ep, LarpCompilerFault *fault) {
+    static const wchar_t *const COMPILERS[] = {
+        L"amdxc64.dll",
+        L"igc-default64.dll",
+        L"igc64.dll",
+        L"igc-xe2-64.dll",
+    };
     if (ep->ExceptionRecord->ExceptionCode != EXCEPTION_ACCESS_VIOLATION)
         return EXCEPTION_CONTINUE_SEARCH;
-    return larp_compiler_filter(ep->ExceptionRecord, GetModuleHandleW(L"amdxc64.dll"), fault);
+    for (size_t i = 0; i < sizeof(COMPILERS) / sizeof(COMPILERS[0]); ++i) {
+        HMODULE mod = GetModuleHandleW(COMPILERS[i]);
+        if (mod && larp_compiler_filter(ep->ExceptionRecord, mod, fault) == EXCEPTION_EXECUTE_HANDLER) {
+            return EXCEPTION_EXECUTE_HANDLER;
+        }
+    }
+    return EXCEPTION_CONTINUE_SEARCH;
 }
 
 // Only the COM call is protected. Descriptors, cache and error handling

@@ -103,15 +103,15 @@ mod native {
 
     pub(super) fn enabled() -> bool {
         // Check the hardware selected by the host, never the console's
-        // synthetic adapter. Even an explicit "on" cannot opt other GPUs in.
-        let amd = larp_shader::emit::host_is_amd();
-        if !amd {
+        // synthetic adapter. Active on native Windows AMD and Intel (IGC).
+        let guarded_vendor = larp_shader::emit::host_is_amd() || crate::host::is_intel();
+        if !guarded_vendor {
             return false;
         }
         static ENABLED: OnceLock<bool> = OnceLock::new();
         *ENABLED.get_or_init(|| {
             let value = std::env::var("LARP_COMPILER_GUARD").ok();
-            policy(amd, crate::host::on_wine(), value.as_deref())
+            policy(guarded_vendor, crate::host::on_wine(), value.as_deref())
         })
     }
 
@@ -171,11 +171,12 @@ mod native {
             }
         };
         if fault.module_base != 0 {
+            let dll = if larp_shader::emit::host_is_intel() { "igc-default64.dll" } else { "amdxc64.dll" };
             tracing::error!(
                 mode,
                 blob,
                 shaders = %super::shader_label(blob),
-                at = %format_args!("amdxc64.dll+{:#x}", fault.instruction - fault.module_base),
+                at = %format_args!("{dll}+{:#x}", fault.instruction - fault.module_base),
                 read = %format_args!("{:#x}", fault.read_address),
                 "host pipeline: driver shader compiler fault caught by LARP_COMPILER_GUARD (0xc0000005)"
             );

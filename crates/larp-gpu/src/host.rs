@@ -11227,6 +11227,12 @@ impl Host {
                     .iter()
                     .flat_map(|(_, ranges)| ranges.iter().copied())
                     .chain(sent.backs.iter().copied())
+                    .chain(closed_in_line(&sent.closed).map(|(_, a, b)| (a, b))),
+            );
+            join_copy_ranges(
+                by_copy,
+                sent.back
+                    .iter()
                     .flat_map(|(shadow, ranges)| {
                         let owner = std::sync::Arc::as_ptr(shadow) as usize;
                         ranges.iter().map(move |&(a, b)| (owner, a, b))
